@@ -1,0 +1,34 @@
+HƯỚNG DẪN TẠO BẢN EXE PORTABLE
+================================
+
+ZIP MÃ NGUỒN KHÔNG PHẢI EXE
+---------------------------
+Bộ ZIP này chứa mã nguồn và workflow. File TramKeAudioStudio.exe chỉ xuất hiện sau khi
+workflow Windows hoặc build_windows.bat chạy thành công.
+
+CÁCH A - BUILD TRÊN WINDOWS
+---------------------------
+Máy dùng để build cần Python 3.11/3.12 64-bit:
+1. Giải nén bộ mã nguồn.
+2. Chạy build_windows.bat.
+3. Chờ công cụ tạo môi trường, cài các thư viện và đóng gói.
+4. Lấy dist\TramKeAudioStudio_Portable.zip.
+5. Trên máy chạy ứng dụng: giải nén ZIP và mở TramKeAudioStudio.exe.
+
+CÁCH B - BUILD TRÊN GITHUB ACTIONS (không phải cài Python trên máy cá nhân)
+----------------------------------------------------------------------------
+1. Đăng nhập GitHub và tạo repository mới.
+2. Đưa toàn bộ nội dung thư mục dự án vào thư mục gốc repository; nhớ đưa cả thư mục ẩn .github.
+3. Đặt repository ở chế độ Public nếu muốn sử dụng runner Windows tiêu chuẩn miễn phí.
+4. Mở tab Actions, cho phép workflow nếu GitHub hỏi.
+5. Chọn “Build Windows Portable” → “Run workflow”.
+6. Khi trạng thái workflow hoàn tất thành công, mở lần chạy đó.
+7. Trong Artifacts, tải “TramKeAudioStudio-Windows-Portable”.
+8. Giải nén ZIP artifact và mở TramKeAudioStudio.exe.
+
+BẢO MẬT
+-------
+- Source code không chứa API key.
+- Không commit settings.json hoặc API key lên GitHub.
+- Chế độ AI miễn phí mặc định không cần API key. Nếu đổi sang nhà cung cấp khác, cần tự kiểm tra điều khoản,
+  giới hạn, độ tuổi sử dụng, giá và cách bảo vệ khóa API.
