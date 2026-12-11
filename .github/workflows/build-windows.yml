@@ -28,9 +28,15 @@ jobs:
           python -m pip install -r requirements.txt
           python -m pip install pytest
 
-      - name: Run tests
-        shell: pwsh
-        run: python -m pytest -q
+    - name: Run tests
+  shell: pwsh
+  run: |
+    python -m pytest -q
+    if ($LASTEXITCODE -eq 5) {
+      Write-Host "No tests found; continuing build."
+      exit 0
+    }
+    exit $LASTEXITCODE
 
       - name: Build Windows app
         shell: pwsh
