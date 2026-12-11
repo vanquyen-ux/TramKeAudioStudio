@@ -1,0 +1,58 @@
+name: Build Windows Portable
+
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install dependencies
+        shell: pwsh
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements.txt
+          python -m pip install pytest
+
+      - name: Run tests
+        shell: pwsh
+        run: python -m pytest -q
+
+      - name: Build Windows app
+        shell: pwsh
+        run: |
+          python -m PyInstaller --noconfirm --clean --windowed --onedir `
+            --name TramKeAudioStudio `
+            --collect-all edge_tts `
+            --collect-all imageio_ffmpeg `
+            --collect-all mutagen `
+            app.py
+
+      - name: Prepare portable ZIP
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force dist/TramKeAudioStudio/Output | Out-Null
+          Copy-Item README_VI.txt dist/TramKeAudioStudio/README_VI.txt
+          Compress-Archive -Path dist/TramKeAudioStudio/* -DestinationPath dist/TramKeAudioStudio_Portable.zip -Force
+          if (-not (Test-Path dist/TramKeAudioStudio/TramKeAudioStudio.exe)) { throw 'EXE was not produced.' }
+
+      - name: Upload portable ZIP
+        uses: actions/upload-artifact@v4
+        with:
+          name: TramKeAudioStudio-Windows-Portable
+          path: dist/TramKeAudioStudio_Portable.zip
+          if-no-files-found: error
