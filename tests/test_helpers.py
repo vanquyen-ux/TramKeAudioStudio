@@ -32,3 +32,33 @@ def test_default_settings_use_free_no_key_endpoints(tmp_path, monkeypatch):
     assert settings["text_api_key"] == ""
     assert settings["image_api_base"] == "https://image.pollinations.ai/prompt"
     assert settings["image_api_key"] == ""
+
+
+def test_project_manifest_is_saved_and_loaded(tmp_path):
+    project = {
+        "project_version": app.PROJECT_VERSION,
+        "options": {"topic": "Chuyện thử", "minutes": 30},
+        "scenes": [{"title": "Mở đầu", "text": "Đã lưu"}],
+    }
+    manifest = app.save_project_manifest(tmp_path, project)
+    loaded = app.load_project_manifest(manifest)
+    assert loaded["scenes"][0]["text"] == "Đã lưu"
+    assert loaded["options"]["topic"] == "Chuyện thử"
+
+
+def test_project_asset_rejects_path_escape(tmp_path):
+    try:
+        app.project_asset(tmp_path, "../outside.txt")
+    except RuntimeError as exc:
+        assert "không an toàn" in str(exc)
+    else:
+        raise AssertionError("Path traversal should be rejected")
+
+
+def test_file_is_ready(tmp_path):
+    small = tmp_path / "small.bin"
+    small.write_bytes(b"abc")
+    large = tmp_path / "large.bin"
+    large.write_bytes(b"x" * 2048)
+    assert not app.file_is_ready(small, 1000)
+    assert app.file_is_ready(large, 1000)
