@@ -23,7 +23,7 @@ import tkinter as tk
 from tkinter import filedialog, messagebox, ttk
 
 APP_NAME = "Trạm Kể Audio Studio"
-APP_VERSION = "0.4.0"
+APP_VERSION = "0.5.0"
 
 
 def app_data_dir() -> Path:
@@ -510,7 +510,7 @@ class MainWindow(tk.Tk):
         header = ttk.Frame(outer)
         header.pack(fill="x")
         ttk.Label(header, text="🎧  TRẠM KỂ AUDIO STUDIO", style="Title.TLabel").pack(anchor="w")
-        ttk.Label(header, text="AI Storytelling & Video Creator  •  Portable MVP 0.4 – Free setup", style="Sub.TLabel").pack(anchor="w", pady=(3, 0))
+        ttk.Label(header, text="AI Storytelling & Video Creator  •  Portable 0.5 – Lưu dự án và tiếp tục", style="Sub.TLabel").pack(anchor="w", pady=(3, 0))
         ttk.Button(header, text="⚙ Cài đặt AI", command=self.open_settings).pack(anchor="e", pady=(0, 8))
 
         form = ttk.LabelFrame(outer, text="1. Nội dung câu chuyện", padding=14)
