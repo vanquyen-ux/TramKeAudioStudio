@@ -70,6 +70,46 @@ def save_settings(settings: dict[str, Any]) -> None:
     path.write_text(json.dumps(settings, ensure_ascii=False, indent=2), encoding="utf-8")
 
 
+PROJECT_VERSION = 1
+
+
+def save_project_manifest(project_dir: Path, project: dict[str, Any]) -> Path:
+    """Persist project state atomically so interrupted jobs can be resumed."""
+    project_dir.mkdir(parents=True, exist_ok=True)
+    project["updated_at"] = time.strftime("%Y-%m-%d %H:%M:%S")
+    manifest = project_dir / "project.json"
+    temporary = project_dir / "project.json.tmp"
+    temporary.write_text(json.dumps(project, ensure_ascii=False, indent=2), encoding="utf-8")
+    temporary.replace(manifest)
+    return manifest
+
+
+def load_project_manifest(manifest_path: Path) -> dict[str, Any]:
+    try:
+        project = json.loads(manifest_path.read_text(encoding="utf-8"))
+    except Exception as exc:
+        raise RuntimeError(f"Không đọc được dự án {manifest_path}: {exc}") from exc
+    if not isinstance(project, dict) or project.get("project_version") != PROJECT_VERSION:
+        raise RuntimeError("File dự án không hợp lệ hoặc thuộc phiên bản không được hỗ trợ.")
+    if not isinstance(project.get("options"), dict) or not isinstance(project.get("scenes", []), list):
+        raise RuntimeError("File dự án bị thiếu thông tin cần thiết.")
+    return project
+
+
+def project_asset(project_dir: Path, relative_path: str) -> Path:
+    """Resolve a project-relative asset path and prevent paths escaping the project."""
+    root = project_dir.resolve()
+    target = (root / relative_path).resolve()
+    if target != root and root not in target.parents:
+        raise RuntimeError("Đường dẫn tài nguyên trong dự án không an toàn.")
+    target.parent.mkdir(parents=True, exist_ok=True)
+    return target
+
+
+def file_is_ready(path: Path, minimum_size: int = 1024) -> bool:
+    return path.is_file() and path.stat().st_size >= minimum_size
+
+
 def api_url(base: str, endpoint: str) -> str:
     return base.rstrip("/") + "/" + endpoint.lstrip("/")
 
@@ -451,6 +491,7 @@ class MainWindow(tk.Tk):
         self.events: queue.Queue[tuple[str, Any]] = queue.Queue()
         self.worker: threading.Thread | None = None
         self.running = False
+        self.current_project: Path | None = None
         self._build_ui()
         self.after(150, self._poll_events)
 
@@ -503,12 +544,16 @@ class MainWindow(tk.Tk):
 
         controls = ttk.Frame(outer)
         controls.pack(fill="x", pady=(12, 4))
-        self.start_button = ttk.Button(controls, text="▶  TẠO VIDEO", style="Go.TButton", command=self.start_job)
+        self.start_button = ttk.Button(controls, text="▶  TẠO VIDEO MỚI", style="Go.TButton", command=self.start_job)
         self.start_button.pack(side="left")
+        ttk.Button(controls, text="Mở dự án đã lưu", command=self.open_project).pack(side="left", padx=(8, 0))
+        ttk.Button(controls, text="Dự án mới", command=self.new_project).pack(side="left", padx=(8, 0))
         self.progress = ttk.Progressbar(controls, mode="determinate", maximum=100)
         self.progress.pack(side="left", fill="x", expand=True, padx=14)
         self.percent = ttk.Label(controls, text="0%")
         self.percent.pack(side="right")
+        self.project_status = tk.StringVar(value="Chưa mở dự án đã lưu.")
+        ttk.Label(outer, textvariable=self.project_status, style="Sub.TLabel", wraplength=860).pack(anchor="w", pady=(3, 0))
 
         status_frame = ttk.LabelFrame(outer, text="3. Tiến trình", padding=12)
         status_frame.pack(fill="both", expand=True, pady=(8, 0))
@@ -532,31 +577,98 @@ class MainWindow(tk.Tk):
             self.settings["output_dir"] = directory
             save_settings(self.settings)
 
+    def open_project(self) -> None:
+        if self.running:
+            return
+        initial = Path(self.output.get() or str(Path.home())) / "Projects"
+        if not initial.exists():
+            initial = Path(self.output.get() or str(Path.home()))
+        selected = filedialog.askopenfilename(
+            parent=self,
+            title="Chọn file project.json của dự án cần tiếp tục",
+            initialdir=str(initial),
+            filetypes=[("Trạm Kể project", "project.json"), ("JSON", "*.json"), ("Tất cả", "*.*")],
+        )
+        if not selected:
+            return
+        try:
+            manifest_path = Path(selected)
+            project = load_project_manifest(manifest_path)
+            options = project["options"]
+            self.topic.delete("1.0", "end")
+            self.topic.insert("1.0", str(options.get("topic", "")))
+            self.idea.delete("1.0", "end")
+            self.idea.insert("1.0", str(options.get("idea", "")))
+            self.mode.set(str(options.get("mode", "topic")))
+            self.minutes.set(str(options.get("minutes", 30)))
+            output_dir = str(options.get("output_dir") or self.output.get())
+            if output_dir:
+                self.output.set(output_dir)
+            self.current_project = manifest_path.parent
+            self.start_button.configure(text="▶  TIẾP TỤC DỰ ÁN")
+            completed = sum(
+                1 for scene in project.get("scenes", [])
+                if file_is_ready(project_asset(self.current_project, scene.get("video_file", "")), 10000)
+            )
+            total = len(project.get("scenes", []))
+            self.project_status.set(f"Đang mở: {self.current_project}  |  Đã dựng {completed}/{total} phân cảnh")
+            self.log(f"Đã mở dự án: {self.current_project}")
+            messagebox.showinfo("Đã mở dự án", f"Đã tải dự án. Nhấn 'TIẾP TỤC DỰ ÁN' để làm tiếp.\n\n{self.current_project}", parent=self)
+        except Exception as exc:
+            messagebox.showerror("Không mở được dự án", str(exc), parent=self)
+
+    def new_project(self) -> None:
+        if self.running:
+            return
+        self.current_project = None
+        self.start_button.configure(text="▶  TẠO VIDEO MỚI")
+        self.project_status.set("Chế độ tạo dự án mới. Dự án cũ vẫn được giữ nguyên.")
+        self.log("Đã chuyển sang chế độ tạo dự án mới; các dự án cũ không bị xóa.")
+
     def start_job(self) -> None:
         if self.running:
             return
-        topic = self.topic.get("1.0", "end").strip()
-        idea = self.idea.get("1.0", "end").strip()
-        if not topic:
-            messagebox.showwarning("Thiếu chủ đề", "Bạn hãy nhập chủ đề câu chuyện trước.", parent=self)
-            return
-        if self.mode.get() == "idea" and not idea:
-            messagebox.showwarning("Thiếu ý tưởng", "Bạn đã chọn phát triển ý tưởng, hãy nhập cốt truyện/ý tưởng của mình.", parent=self)
-            return
-        if not self.output.get().strip():
-            messagebox.showwarning("Thiếu thư mục", "Hãy chọn thư mục lưu video.", parent=self)
-            return
-        self.settings["output_dir"] = self.output.get().strip()
-        save_settings(self.settings)
-        opts = JobOptions(topic=topic, idea=idea, mode=self.mode.get(), minutes=int(self.minutes.get()),
-                          output_dir=Path(self.output.get().strip()), title=safe_filename(topic)[:70])
+
+        resume_path = self.current_project
+        if resume_path is not None:
+            try:
+                project = load_project_manifest(resume_path / "project.json")
+                saved = project["options"]
+                topic = str(saved.get("topic", ""))
+                idea = str(saved.get("idea", ""))
+                mode = str(saved.get("mode", "topic"))
+                minutes = int(saved.get("minutes", 30))
+                output_dir = Path(str(saved.get("output_dir") or self.output.get()))
+                title = str(saved.get("title") or safe_filename(topic)[:70])
+                opts = JobOptions(topic=topic, idea=idea, mode=mode, minutes=minutes, output_dir=output_dir, title=title)
+            except Exception as exc:
+                messagebox.showerror("Không tiếp tục được dự án", str(exc), parent=self)
+                return
+        else:
+            topic = self.topic.get("1.0", "end").strip()
+            idea = self.idea.get("1.0", "end").strip()
+            if not topic:
+                messagebox.showwarning("Thiếu chủ đề", "Bạn hãy nhập chủ đề câu chuyện trước.", parent=self)
+                return
+            if self.mode.get() == "idea" and not idea:
+                messagebox.showwarning("Thiếu ý tưởng", "Bạn đã chọn phát triển ý tưởng, hãy nhập cốt truyện/ý tưởng của mình.", parent=self)
+                return
+            if not self.output.get().strip():
+                messagebox.showwarning("Thiếu thư mục", "Hãy chọn thư mục lưu video.", parent=self)
+                return
+            self.settings["output_dir"] = self.output.get().strip()
+            save_settings(self.settings)
+            opts = JobOptions(topic=topic, idea=idea, mode=self.mode.get(), minutes=int(self.minutes.get()),
+                              output_dir=Path(self.output.get().strip()), title=safe_filename(topic)[:70])
+
         self.running = True
         self.start_button.configure(state="disabled")
         self.progress.configure(value=0)
         self.percent.configure(text="0%")
         self.log("=" * 56)
-        self.log("Bắt đầu tạo video. Chế độ miễn phí có thể bị giới hạn tốc độ/lượt gọi; hãy giữ ứng dụng mở trong khi xử lý.")
-        self.worker = threading.Thread(target=self._run_pipeline, args=(opts,), daemon=True)
+        action = "Tiếp tục dự án đã lưu" if resume_path else "Bắt đầu tạo dự án mới"
+        self.log(action + ". Ứng dụng sẽ lưu nội dung và tiến độ sau từng bước.")
+        self.worker = threading.Thread(target=self._run_pipeline, args=(opts, resume_path), daemon=True)
         self.worker.start()
 
     def post(self, kind: str, payload: Any) -> None:
@@ -574,83 +686,184 @@ class MainWindow(tk.Tk):
                     self.percent.configure(text=f"{value}%")
                     if message:
                         self.log(message)
+                elif kind == "project":
+                    self.current_project = Path(str(payload))
+                    self.start_button.configure(text="▶  TIẾP TỤC DỰ ÁN")
+                    self.project_status.set(f"Dự án đang làm: {self.current_project}")
                 elif kind == "done":
                     self.running = False
-                    self.start_button.configure(state="normal")
+                    self.start_button.configure(state="normal", text="▶  TIẾP TỤC DỰ ÁN")
                     self.progress.configure(value=100)
                     self.percent.configure(text="100%")
+                    self.project_status.set(f"Đã hoàn thành dự án: {self.current_project}")
                     self.log(f"HOÀN THÀNH: {payload}")
-                    messagebox.showinfo("Đã tạo video", f"Video đã được xuất thành công:\n{payload}", parent=self)
+                    messagebox.showinfo("Đã tạo video", f"Video đã được xuất thành công:\n{payload}\n\nDự án và các phân cảnh đã lưu tại:\n{self.current_project}", parent=self)
                 elif kind == "error":
                     self.running = False
-                    self.start_button.configure(state="normal")
+                    self.start_button.configure(state="normal", text="▶  TIẾP TỤC DỰ ÁN" if self.current_project else "▶  TẠO VIDEO MỚI")
                     self.log("LỖI: " + str(payload))
-                    messagebox.showerror("Không thể tạo video", str(payload), parent=self)
+                    self.project_status.set(f"Dự án đã được giữ lại để tiếp tục: {self.current_project}")
+                    messagebox.showerror("Tạm dừng tạo video", str(payload), parent=self)
         except queue.Empty:
             pass
         self.after(150, self._poll_events)
 
-    def _run_pipeline(self, opts: JobOptions) -> None:
-        temp_path: Path | None = None
+    def _run_pipeline(self, opts: JobOptions, resume_path: Path | None = None) -> None:
+        project_dir: Path | None = None
+        project: dict[str, Any] | None = None
         try:
             opts.output_dir.mkdir(parents=True, exist_ok=True)
-            stamp = time.strftime("%Y%m%d_%H%M%S")
-            output_file = opts.output_dir / f"{opts.title}_{stamp}_1080p.mp4"
-            temp_path = Path(tempfile.mkdtemp(prefix="tramke_"))
-            scenes_dir = temp_path / "scenes"
-            scenes_dir.mkdir()
-            self.post("progress", (2, "[1/5] Đang lập dàn ý câu chuyện..."))
-            scenes = make_outline(self.settings, opts.topic, opts.idea, opts.minutes, opts.mode)
-            self.post("progress", (8, f"Đã lập dàn ý gồm {len(scenes)} phân cảnh."))
+            if resume_path is not None:
+                project_dir = resume_path
+                project = load_project_manifest(project_dir / "project.json")
+                self.post("project", str(project_dir))
+                self.post("log", "Đang khôi phục dữ liệu dự án đã lưu...")
+            else:
+                stamp = time.strftime("%Y%m%d_%H%M%S")
+                project_dir = opts.output_dir / "Projects" / f"{opts.title}_{stamp}"
+                (project_dir / "assets").mkdir(parents=True, exist_ok=True)
+                output_file = opts.output_dir / f"{opts.title}_{stamp}_1080p.mp4"
+                project = {
+                    "project_version": PROJECT_VERSION,
+                    "created_at": time.strftime("%Y-%m-%d %H:%M:%S"),
+                    "status": "starting",
+                    "options": {
+                        "topic": opts.topic,
+                        "idea": opts.idea,
+                        "mode": opts.mode,
+                        "minutes": opts.minutes,
+                        "output_dir": str(opts.output_dir),
+                        "title": opts.title,
+                    },
+                    "output_file": str(output_file),
+                    "scenes": [],
+                }
+                save_project_manifest(project_dir, project)
+                self.post("project", str(project_dir))
+                self.post("log", f"Đã tạo thư mục dự án và bật lưu tự động: {project_dir}")
 
-            texts: list[str] = []
+            assert project_dir is not None and project is not None
+            project["status"] = "writing"
+            project.pop("last_error", None)
+            save_project_manifest(project_dir, project)
+
+            scenes = project.get("scenes", [])
+            if not scenes:
+                self.post("progress", (2, "[1/5] Đang lập dàn ý câu chuyện..."))
+                outline = make_outline(self.settings, opts.topic, opts.idea, opts.minutes, opts.mode)
+                scenes = []
+                for idx, scene in enumerate(outline, start=1):
+                    scenes.append({
+                        "title": scene["title"],
+                        "summary": scene["summary"],
+                        "image_prompt": scene["image_prompt"],
+                        "text": "",
+                        "image_file": f"assets/scene_{idx:02}.png",
+                        "audio_file": f"assets/scene_{idx:02}.mp3",
+                        "video_file": f"assets/scene_{idx:02}.mp4",
+                    })
+                project["scenes"] = scenes
+                save_project_manifest(project_dir, project)
+                self.post("progress", (8, f"Đã lưu dàn ý gồm {len(scenes)} phân cảnh."))
+
+            # Write and persist each story segment immediately. A failure later will not erase text.
             previous = ""
+            total_scenes = len(scenes)
             for idx, scene in enumerate(scenes, start=1):
-                self.post("log", f"Đang viết phân cảnh {idx}/{len(scenes)}: {scene['title']}")
-                story = write_scene(self.settings, opts.topic, scene, previous[-1800:], idx, len(scenes), opts.minutes)
-                texts.append(story)
+                story = str(scene.get("text", "")).strip()
+                if not story:
+                    self.post("log", f"Đang viết phân cảnh {idx}/{total_scenes}: {scene['title']}")
+                    story = write_scene(
+                        self.settings, opts.topic, scene, previous[-1800:], idx, total_scenes, opts.minutes
+                    )
+                    scene["text"] = story
+                    save_project_manifest(project_dir, project)
+                    self.post("log", f"Đã lưu nội dung phân cảnh {idx}/{total_scenes}.")
                 previous = (previous + "\n" + story)[-3000:]
-                pct = 8 + int(idx / len(scenes) * 27)
-                self.post("progress", (pct, f"Đã viết xong phân cảnh {idx}/{len(scenes)}."))
+                pct = 8 + int(idx / max(1, total_scenes) * 27)
+                self.post("progress", (pct, f"Đã kiểm tra/lưu nội dung phân cảnh {idx}/{total_scenes}."))
 
             ffmpeg = ffmpeg_executable()
-            video_parts: list[Path] = []
             subtitle_lines: list[str] = []
             subtitle_index = 1
             total_duration = 0.0
             voice = str(self.settings.get("voice", "vi-VN-HoaiMyNeural"))
             rate = str(self.settings.get("speech_rate", "-5%")) or "-5%"
-            for idx, (scene, story) in enumerate(zip(scenes, texts), start=1):
-                self.post("log", f"Đang tạo ảnh và giọng đọc cho phân cảnh {idx}/{len(scenes)}...")
-                image_path = scenes_dir / f"scene_{idx:02}.png"
-                audio_path = scenes_dir / f"scene_{idx:02}.mp3"
-                video_path = scenes_dir / f"scene_{idx:02}.mp4"
-                generate_image(self.settings, scene["image_prompt"] + ". Scene: " + scene["summary"], image_path)
-                make_speech(story, voice, rate, audio_path)
-                duration = audio_duration(audio_path)
-                render_scene(ffmpeg, image_path, audio_path, video_path, duration)
-                video_parts.append(video_path)
-                subtitle_index = append_scene_subtitles(subtitle_lines, story, total_duration, duration, subtitle_index)
-                total_duration += duration
-                pct = 35 + int(idx / len(scenes) * 55)
-                self.post("progress", (pct, f"Đã xử lý xong phân cảnh {idx}/{len(scenes)}."))
+            project["status"] = "rendering"
+            save_project_manifest(project_dir, project)
 
-            srt_path = temp_path / "subtitles_vi.srt"
+            # Each image, narration, and scene video is kept in the project folder.
+            for idx, scene in enumerate(scenes, start=1):
+                image_path = project_asset(project_dir, scene["image_file"])
+                audio_path = project_asset(project_dir, scene["audio_file"])
+                video_path = project_asset(project_dir, scene["video_file"])
+                scene_text = str(scene.get("text", "")).strip()
+                if not scene_text:
+                    raise RuntimeError(f"Phân cảnh {idx} chưa có nội dung. Dự án vẫn được lưu để tiếp tục.")
+
+                self.post("log", f"Kiểm tra phân cảnh {idx}/{total_scenes}: {scene['title']}")
+                if not file_is_ready(image_path, 5_000):
+                    self.post("log", f"Đang tạo ảnh phân cảnh {idx}/{total_scenes}...")
+                    generate_image(
+                        self.settings, scene["image_prompt"] + ". Scene: " + scene["summary"], image_path
+                    )
+                    if not file_is_ready(image_path, 5_000):
+                        raise RuntimeError(f"Ảnh phân cảnh {idx} chưa được lưu hợp lệ. Dự án đã được giữ lại.")
+                    self.post("log", f"Đã lưu ảnh phân cảnh {idx}/{total_scenes}.")
+
+                if not file_is_ready(audio_path, 5_000):
+                    self.post("log", f"Đang tạo giọng đọc phân cảnh {idx}/{total_scenes}...")
+                    make_speech(scene_text, voice, rate, audio_path)
+                    if not file_is_ready(audio_path, 5_000):
+                        raise RuntimeError(f"Âm thanh phân cảnh {idx} chưa được lưu hợp lệ. Dự án đã được giữ lại.")
+                    self.post("log", f"Đã lưu giọng đọc phân cảnh {idx}/{total_scenes}.")
+
+                duration = audio_duration(audio_path)
+                if not file_is_ready(video_path, 20_000):
+                    self.post("log", f"Đang dựng video phân cảnh {idx}/{total_scenes}...")
+                    render_scene(ffmpeg, image_path, audio_path, video_path, duration)
+                    if not file_is_ready(video_path, 20_000):
+                        raise RuntimeError(f"Video phân cảnh {idx} chưa được lưu hợp lệ. Dự án đã được giữ lại.")
+                    self.post("log", f"Đã lưu video phân cảnh {idx}/{total_scenes}.")
+
+                subtitle_index = append_scene_subtitles(
+                    subtitle_lines, scene_text, total_duration, duration, subtitle_index
+                )
+                total_duration += duration
+                pct = 35 + int(idx / max(1, total_scenes) * 55)
+                self.post("progress", (pct, f"Đã xử lý xong phân cảnh {idx}/{total_scenes}."))
+
+            output_file = Path(str(project.get("output_file") or (
+                opts.output_dir / f"{opts.title}_{time.strftime('%Y%m%d_%H%M%S')}_1080p.mp4"
+            )))
+            output_file.parent.mkdir(parents=True, exist_ok=True)
+            srt_path = project_dir / "subtitles_vi.srt"
             srt_path.write_text("\n".join(subtitle_lines), encoding="utf-8-sig")
             self.post("progress", (93, "Đang ghép video Full HD và phụ đề..."))
-            concat_scenes(ffmpeg, video_parts, srt_path, output_file, temp_path)
+            video_parts = [project_asset(project_dir, scene["video_file"]) for scene in scenes]
+            concat_scenes(ffmpeg, video_parts, srt_path, output_file, project_dir)
             self.post("progress", (98, "Đang kiểm tra file MP4 đầu ra..."))
             if not output_file.exists() or output_file.stat().st_size < 100_000:
                 raise RuntimeError("File video đầu ra không tồn tại hoặc có dung lượng bất thường.")
+
+            project["output_file"] = str(output_file)
+            project["status"] = "completed"
+            project["completed_at"] = time.strftime("%Y-%m-%d %H:%M:%S")
+            save_project_manifest(project_dir, project)
             self.post("done", str(output_file))
         except Exception as exc:
-            self.post("error", str(exc))
-        finally:
-            if temp_path and temp_path.exists():
+            if project_dir is not None and project is not None:
                 try:
-                    shutil.rmtree(temp_path, ignore_errors=True)
+                    project["status"] = "paused"
+                    project["last_error"] = str(exc)
+                    save_project_manifest(project_dir, project)
+                    self.post("project", str(project_dir))
                 except Exception:
                     pass
+            detail = str(exc)
+            if project_dir is not None:
+                detail += f"\n\nDự án đã được giữ lại tại:\n{project_dir}\nMở lại file project.json để tiếp tục."
+            self.post("error", detail)
 
 
 def safe_filename(text: str) -> str:
