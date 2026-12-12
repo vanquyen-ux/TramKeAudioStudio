@@ -580,9 +580,9 @@ class MainWindow(tk.Tk):
     def open_project(self) -> None:
         if self.running:
             return
-        initial = Path(self.output.get() or str(Path.home())) / "Projects"
+        initial = app_data_dir() / "Projects"
         if not initial.exists():
-            initial = Path(self.output.get() or str(Path.home()))
+            initial = app_data_dir()
         selected = filedialog.askopenfilename(
             parent=self,
             title="Chọn file project.json của dự án cần tiếp tục",
@@ -692,10 +692,11 @@ class MainWindow(tk.Tk):
                     self.project_status.set(f"Dự án đang làm: {self.current_project}")
                 elif kind == "done":
                     self.running = False
-                    self.start_button.configure(state="normal", text="▶  TIẾP TỤC DỰ ÁN")
+                    self.current_project = None
+                    self.start_button.configure(state="normal", text="▶  TẠO VIDEO MỚI")
                     self.progress.configure(value=100)
                     self.percent.configure(text="100%")
-                    self.project_status.set(f"Đã hoàn thành dự án: {self.current_project}")
+                    self.project_status.set("Đã hoàn thành. Chỉ giữ lại video MP4 trong thư mục đầu ra.")
                     self.log(f"HOÀN THÀNH: {payload}")
                     messagebox.showinfo("Đã tạo video", f"Video đã được xuất thành công:\n{payload}\n\nDự án và các phân cảnh đã lưu tại:\n{self.current_project}", parent=self)
                 elif kind == "error":
@@ -720,7 +721,7 @@ class MainWindow(tk.Tk):
                 self.post("log", "Đang khôi phục dữ liệu dự án đã lưu...")
             else:
                 stamp = time.strftime("%Y%m%d_%H%M%S")
-                project_dir = opts.output_dir / "Projects" / f"{opts.title}_{stamp}"
+                project_dir = app_data_dir() / "Projects" / f"{opts.title}_{stamp}"
                 (project_dir / "assets").mkdir(parents=True, exist_ok=True)
                 output_file = opts.output_dir / f"{opts.title}_{stamp}_1080p.mp4"
                 project = {
@@ -850,6 +851,8 @@ class MainWindow(tk.Tk):
             project["status"] = "completed"
             project["completed_at"] = time.strftime("%Y-%m-%d %H:%M:%S")
             save_project_manifest(project_dir, project)
+            # Keep only the finished MP4 after a successful render, as requested.
+            shutil.rmtree(project_dir, ignore_errors=True)
             self.post("done", str(output_file))
         except Exception as exc:
             if project_dir is not None and project is not None:
