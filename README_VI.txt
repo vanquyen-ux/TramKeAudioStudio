@@ -1,4 +1,4 @@
-TRẠM KỂ AUDIO STUDIO PORTABLE - MVP 0.4
+TRẠM KỂ AUDIO STUDIO PORTABLE - 0.5
 ========================================
 
 TRẠNG THÁI
@@ -47,11 +47,11 @@ CÁCH DÙNG
 4. Chờ phần mềm gọi AI, tạo ảnh, tạo giọng đọc, dựng và xuất MP4 1920x1080.
 5. Video cuối cùng được lưu trong thư mục Output. Dữ liệu tạm chỉ được xóa sau khi xuất thành công hoặc kết thúc quy trình.
 
-GIỚI HẠN MVP 0.4
+GIỚI HẠN 0.5
 ----------------
 - AI tạo ảnh hiện tạo ảnh tĩnh theo từng phân cảnh rồi áp dụng chuyển động pan/zoom; chưa tạo clip video AI chuyển động độc lập.
-- Chưa có nhạc nền tự động, thumbnail AI, upload YouTube, kiểm duyệt nội dung trước upload,
-  khôi phục tác vụ sau khi ứng dụng bị tắt đột ngột hoặc quản lý dự án nhiều phiên bản.
+- Chưa có nhạc nền tự động, thumbnail AI, upload YouTube hoặc quản lý nhiều phiên bản của cùng một dự án.
+- Dự án dở dang được lưu cục bộ; nếu máy bị tắt đột ngột, các bước đã ghi vào project.json vẫn được giữ.
 - Phụ đề được ước lượng thời gian theo độ dài văn bản; không phải phụ đề căn chỉnh chính xác từng từ.
 - Một câu chuyện 30-45 phút chỉ là mục tiêu. Thời lượng thực tế phụ thuộc độ dài AI sinh ra và tốc độ giọng đọc.
 - RTX 2050 không bắt buộc ở MVP này vì tác vụ AI chính xử lý trực tuyến.
