@@ -19,19 +19,22 @@ jobs:
       - name: Set up Python
         uses: actions/setup-python@v5
         with:
-          python-version: "3.12"
+          python-version: '3.12'
 
       - name: Restore application source
         shell: pwsh
         run: |
-          python -c "import base64,gzip,pathlib; ps=sorted(pathlib.Path('.').glob('app_src_part_*.b64')); b=''.join(p.read_text(encoding='ascii').strip() for p in ps); data=gzip.decompress(base64.b64decode(b)); pathlib.Path('story_audio_app.py').write_bytes(data)"
-          python -m py_compile story_audio_app.py
+          python -c "import base64,gzip,pathlib; p=pathlib.Path('story_audio_app.source.gz.b64'); pathlib.Path('story_audio_app.py').write_bytes(gzip.decompress(base64.b64decode(p.read_bytes())))"
 
       - name: Install dependencies
         shell: pwsh
         run: |
           python -m pip install --upgrade pip
           python -m pip install -r requirements-story-audio.txt
+
+      - name: Check syntax
+        shell: pwsh
+        run: python -m py_compile story_audio_app.py
 
       - name: Run regression tests
         shell: pwsh
@@ -44,6 +47,7 @@ jobs:
             --name TramKeStoryAudio `
             --collect-all edge_tts `
             --collect-all imageio_ffmpeg `
+            --collect-all mutagen `
             story_audio_app.py
 
       - name: Prepare portable ZIP
@@ -51,10 +55,10 @@ jobs:
         run: |
           New-Item -ItemType Directory -Force dist/TramKeStoryAudio | Out-Null
           Copy-Item README_STORY_AUDIO.txt dist/TramKeStoryAudio/README_STORY_AUDIO.txt
-          if (-not (Test-Path dist/TramKeStoryAudio/TramKeStoryAudio.exe)) { throw "EXE was not produced." }
+          if (-not (Test-Path dist/TramKeStoryAudio/TramKeStoryAudio.exe)) { throw 'EXE was not produced.' }
           Compress-Archive -Path dist/TramKeStoryAudio/* -DestinationPath dist/TramKeStoryAudio_Portable.zip -Force
 
-      - name: Upload portable ZIP
+      - name: Upload portable artifact
         uses: actions/upload-artifact@v4
         with:
           name: TramKeStoryAudio-Windows-Portable
