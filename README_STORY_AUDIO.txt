@@ -1,67 +1,65 @@
-TRẠM KỂ STORY & AUDIO — PHIÊN BẢN 1.0
+TRẠM KỂ STORY & AUDIO — PHIÊN BẢN 1.1
 ====================================
 
-MỤC ĐÍCH
---------
-Ứng dụng Windows để phát triển truyện tiếng Việt theo từng chương, tự lưu bản thảo,
-khôi phục dự án dở dang và tạo giọng đọc MP3. Bản này tập trung vào TRUYỆN + AUDIO,
-không tự tạo video và không tự đăng lên mạng.
+CÁCH DÙNG — CHỈ MỘT QUY TRÌNH
+-----------------------------
+1. Giải nén toàn bộ ZIP vào một thư mục trên Windows 10/11 64-bit.
+2. Mở TramKeStoryAudio.exe. Không tách EXE khỏi thư mục _internal.
+3. Nhập duy nhất chủ đề câu chuyện.
+4. Chọn thời lượng audio 30 / 35 / 40 / 45 phút (mặc định 35 phút).
+5. Bấm “TẠO TRUYỆN VÀ XUẤT MP3”.
 
-MỞ ỨNG DỤNG
------------
-1. Giải nén toàn bộ ZIP vào một thư mục bình thường trên Windows 10/11 64-bit.
-2. Mở TramKeStoryAudio.exe.
-3. Chọn “Tạo truyện mới”, nhập chủ đề, thể loại, số chương và độ dài mong muốn.
-4. Mở “Cài đặt AI / Giọng đọc” để chọn nhà cung cấp AI và giọng tiếng Việt.
-5. Tạo dàn ý, chỉnh lại nếu cần, rồi viết các chương còn trống.
-6. Sang tab “Lồng tiếng MP3” để tạo MP3 cho từng chương hoặc toàn bộ truyện.
+Ứng dụng tự chọn thể loại, sắc thái, nhân vật, bối cảnh, tên chương và diễn biến.
+Ứng dụng tự lập dàn ý, viết đủ các chương, tự lưu sau từng chương, tạo giọng đọc
+và ghép thành MỘT FILE MP3 hoàn chỉnh.
 
-AI VIẾT TRUYỆN
---------------
+ĐỘ DÀI CÂU CHUYỆN
+------------------
+- Ứng dụng ước lượng lượng văn bản cần viết theo thời lượng yêu cầu.
+- Ứng dụng tạo audio chương đầu để đo tốc độ đọc thực tế của giọng TTS đang chọn.
+- Từ tốc độ đo được, ứng dụng tự cân chỉnh lượng nội dung các chương còn lại.
+- Sau khi tạo xong, ứng dụng đọc thời lượng MP3 thực tế và hiển thị kết quả.
+- Thời lượng có thể chênh lệch nhẹ do cách phát âm, dấu câu, khoảng nghỉ và việc AI
+  đôi khi viết dài/ngắn hơn chỉ tiêu. 30–45 phút là thời lượng mục tiêu, không phải
+  cam kết chính xác tuyệt đối đến từng giây.
+
+CẤU HÌNH AI — CHỈ CẦN LÀM MỘT LẦN
+---------------------------------
+Nhấn nút “Cài đặt” hình bánh răng ở góc trên:
 - Pollinations: cần API key hợp lệ. Dịch vụ trực tuyến có thể giới hạn hoặc tính phí;
-  hãy xem giá/hạn mức trên trang nhà cung cấp trước khi dùng. Khóa được lưu cục bộ trong
-  %APPDATA%\TramKeStoryAudio\settings.json.
-- Ollama: chạy mô hình AI cục bộ tại máy. Cần tự cài Ollama và tải một model tương thích;
+  hãy xem hạn mức/giá và điều khoản của nhà cung cấp trước khi dùng.
+- Ollama: dùng mô hình AI chạy trên máy. Cần tự cài Ollama và tải một model tương thích;
   mặc định ứng dụng dùng qwen2.5:7b tại http://127.0.0.1:11434.
-- Ứng dụng không kèm model AI ngôn ngữ lớn và không có API key bí mật cài sẵn.
-- Không gửi thông tin cá nhân hoặc bí mật vào nội dung yêu cầu AI.
+- Ứng dụng không có API key bí mật cài sẵn và không kèm mô hình ngôn ngữ lớn.
+- Sau khi cài đặt một lần, các lần sau chỉ cần nhập chủ đề, chọn thời lượng và bấm tạo.
 
-GIỌNG ĐỌC
----------
-- Edge TTS tạo giọng tổng hợp tiếng Việt (Hoài My hoặc Nam Minh).
-- Cần Internet. Khả năng truy cập phụ thuộc dịch vụ của nhà cung cấp.
-- MP3 từng chương được lưu riêng; ứng dụng ghép lại thành audio/full_story.mp3.
-- Nếu tác vụ bị gián đoạn, các chương MP3 đã tạo được giữ lại để tiếp tục.
+GIỌNG ĐỌC & FILE MP3
+--------------------
+- Giọng mặc định: nữ tiếng Việt Hoài My. Có thể đổi sang nam Nam Minh trong Cài đặt.
+- Edge TTS cần Internet.
+- File MP3 cuối cùng được tự động sao chép vào:
+  %USERPROFILE%\Music\TramKeAudio\
+- Trong ứng dụng, bấm “Mở file MP3” để nghe hoặc “Mở thư mục” để xem file.
+- Bản ghép và các chương MP3 trung gian vẫn được lưu cùng dự án để có thể khôi phục.
 
-LƯU BẢN THẢO & KHÔI PHỤC
-------------------------
-- Bản thảo lưu tại: %APPDATA%\TramKeStoryAudio\Projects\
-- Nội dung được tự lưu khi ngừng chỉnh sửa và ngay sau mỗi chương AI hoàn thành.
-- Không tự xóa dự án khi xuất MP3 thành công.
-- Mở lại ứng dụng, chọn bản thảo trong danh sách bên trái để tiếp tục.
-- File story.txt và outline.txt được cập nhật cùng project.json; có project.backup.json để dự phòng.
-- Không xóa thư mục AppData nếu còn cần các bản thảo cũ.
+LƯU BẢN THẢO & TIẾP TỤC
+-----------------------
+- Dự án lưu tại: %APPDATA%\TramKeStoryAudio\Projects\
+- Nội dung, dàn ý và trạng thái tự lưu sau mỗi chương.
+- Nếu mất mạng, AI hết hạn mức hoặc ứng dụng bị đóng, mở “Truyện đã lưu” rồi chọn
+  “Tiếp tục / tạo MP3”. Các chương và MP3 đã hoàn thành sẽ được dùng lại.
+- Truyện đã xuất xong vẫn được giữ lại. Chọn “Mở MP3 đã có” để nghe lại.
+- Không xóa thư mục AppData nếu còn cần bản thảo cũ.
 
-ĐẦU RA
-------
-Projects/<tên_truyện>/
-  project.json
-  project.backup.json        (khi có bản lưu trước đó)
-  outline.txt
-  story.txt
-  audio/chapters/chapter_01.mp3 ...
-  audio/full_story.mp3
-
-LƯU Ý AN TOÀN & BẢN QUYỀN
-------------------------
-- Hãy đọc và chỉnh sửa truyện trước khi sử dụng hoặc chia sẻ.
-- Công cụ hướng AI tạo nội dung nguyên bản, phù hợp nhiều lứa tuổi; không tạo nội dung
-  tình dục, tự hại hoặc bạo lực đồ họa, và không hướng dẫn hành vi nguy hiểm.
-- Không yêu cầu sao chép nhân vật/tác phẩm có bản quyền hoặc bắt chước phong cách riêng
-  của một tác giả cụ thể.
-- Chỉ sử dụng nội dung và giọng đọc mà bạn có quyền sử dụng.
-- Không chia sẻ settings.json vì file này có thể chứa API key cá nhân.
+LƯU Ý
+-----
+- Máy cần có kết nối Internet cho Pollinations (nếu chọn) và Edge TTS.
+- Ollama có thể chạy cục bộ nhưng cần tài nguyên máy phù hợp và model đã tải.
+- Chỉ sử dụng nội dung và giọng đọc theo đúng điều khoản, quyền sử dụng liên quan.
+- Không nhập thông tin cá nhân/bí mật vào prompt. Đọc lại nội dung AI trước khi đăng tải.
+- Công cụ hướng tới nội dung nguyên bản, phù hợp nhiều lứa tuổi; không tạo nội dung
+  tình dục, tự hại, bạo lực đồ họa hay hướng dẫn hành vi nguy hiểm.
 
 KIỂM THỬ
 --------
-Chạy trên môi trường phát triển: python -m pytest tests-story-audio -q
+Môi trường phát triển: python -m pytest tests -q
