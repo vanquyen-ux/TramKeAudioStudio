@@ -1,0 +1,30 @@
+TRẠM KỂ STORY & AUDIO 1.2.0 — THIRD-PARTY NOTICES
+===================================================
+
+1. Ollama
+   Ollama for Windows is downloaded from the official Ollama distribution endpoint
+   at first launch. See https://github.com/ollama/ollama and its MIT license.
+
+2. Qwen3 language model
+   The Qwen3 model is downloaded by Ollama from the official Ollama model library.
+   The model family is distributed under Apache License 2.0. Review the exact model
+   card and license at https://ollama.com/library/qwen3 before commercial use.
+
+3. Piper text-to-speech runtime
+   The Piper Python runtime is distributed as piper-tts (version 1.9.1) and is
+   licensed under GNU General Public License v3.0 or later. Source and license:
+   https://github.com/OHF-Voice/piper1-gpl
+
+4. Vietnamese Piper voice
+   The vi_VN-vais1000-medium voice is downloaded from rhasspy/piper-voices.
+   The voice repository identifies its license as MIT. Model metadata, file size
+   and checksum are listed in the upstream voice manifest:
+   https://github.com/rhasspy/piper/blob/master/src/python_run/piper/voices.json
+
+5. FFmpeg
+   The application uses imageio-ffmpeg to locate a bundled FFmpeg executable.
+   FFmpeg is distributed under LGPL/GPL depending on build configuration.
+   See https://ffmpeg.org/legal.html and the included package notices.
+
+The application downloads Ollama and the Vietnamese voice from their upstream
+providers on the first run; those assets are not embedded in the application ZIP.
