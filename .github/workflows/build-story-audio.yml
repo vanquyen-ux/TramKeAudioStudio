@@ -24,7 +24,8 @@ jobs:
       - name: Restore application source
         shell: pwsh
         run: |
-          python -c "import base64,gzip,pathlib; p=pathlib.Path('story_audio_app.source.gz.b64'); pathlib.Path('story_audio_app.py').write_bytes(gzip.decompress(base64.b64decode(p.read_bytes())))"
+          python -c "import base64,gzip,pathlib; ps=sorted(pathlib.Path('.').glob('app_src_part_*.b64')); b=''.join(p.read_text(encoding='ascii').strip() for p in ps); data=gzip.decompress(base64.b64decode(b)); pathlib.Path('story_audio_app.py').write_bytes(data)"
+          python -m py_compile story_audio_app.py
 
       - name: Install dependencies
         shell: pwsh
