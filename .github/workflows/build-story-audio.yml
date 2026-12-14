@@ -57,6 +57,8 @@ jobs:
           New-Item -ItemType Directory -Force dist/TramKeStoryAudio | Out-Null
           Copy-Item README_STORY_AUDIO.txt dist/TramKeStoryAudio/README_STORY_AUDIO.txt
           Copy-Item THIRD_PARTY_NOTICES.txt dist/TramKeStoryAudio/THIRD_PARTY_NOTICES.txt
+          New-Item -ItemType Directory -Force dist/TramKeStoryAudio/SOURCE_CODE | Out-Null
+          Copy-Item story_audio_app.py dist/TramKeStoryAudio/SOURCE_CODE/story_audio_app.py
           if (-not (Test-Path dist/TramKeStoryAudio/TramKeStoryAudio.exe)) { throw 'EXE was not produced.' }
           Compress-Archive -Path dist/TramKeStoryAudio/* -DestinationPath dist/TramKeStoryAudio_Portable.zip -Force
 
