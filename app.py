@@ -228,7 +228,7 @@ def chat_completion(settings: dict[str, Any], messages: list[dict[str, str]], ma
     except Exception as exc:
         raise RuntimeError("Phản hồi AI không có nội dung choices[0].message.content.") from exc
     if isinstance(content, list):
-        content = "\\n".join(str(x.get("text", "")) for x in content if isinstance(x, dict))
+        content = "\n".join(str(x.get("text", "")) for x in content if isinstance(x, dict))
     content = str(content).strip()
     if not content:
         raise RuntimeError("AI trả về nội dung rỗng.")
