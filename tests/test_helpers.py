@@ -62,3 +62,38 @@ def test_file_is_ready(tmp_path):
     large.write_bytes(b"x" * 2048)
     assert not app.file_is_ready(small, 1000)
     assert app.file_is_ready(large, 1000)
+
+
+def test_normalize_obsolete_classic_suffix():
+    assert app.normalize_text_model_name("openai/gpt-6-luna:classic") == "openai/gpt-6-luna"
+    assert app.normalize_text_model_name("openai") == "openai"
+
+
+def test_load_settings_normalizes_and_persists_classic_suffix(tmp_path, monkeypatch):
+    monkeypatch.setattr(app, "app_data_dir", lambda: tmp_path)
+    (tmp_path / "settings.json").write_text(
+        '{"text_model":"openai/gpt-6-luna:classic","output_dir":"' + str(tmp_path / "out").replace("\\", "\\\\") + '"}',
+        encoding="utf-8",
+    )
+    settings = app.load_settings()
+    assert settings["text_model"] == "openai/gpt-6-luna"
+    saved = __import__("json").loads((tmp_path / "settings.json").read_text(encoding="utf-8"))
+    assert saved["text_model"] == "openai/gpt-6-luna"
+
+
+def test_classic_chat_completion_falls_back_to_openai_alias(monkeypatch):
+    calls = []
+    def fake_http_json(url, payload, api_key, timeout=180):
+        calls.append(payload["model"])
+        if payload["model"] == "openai/gpt-6-luna":
+            raise RuntimeError('Máy chủ AI trả lỗi HTTP 400: {"error":"Invalid model or alias"}')
+        return {"choices": [{"message": {"content": "Đoạn truyện tiếp theo."}}]}
+    monkeypatch.setattr(app, "http_json", fake_http_json)
+    settings = {
+        "text_api_base": "https://text.pollinations.ai/openai",
+        "text_model": "openai/gpt-6-luna",
+        "text_api_key": "",
+    }
+    result = app.chat_completion(settings, [{"role": "user", "content": "Viết tiếp"}])
+    assert result == "Đoạn truyện tiếp theo."
+    assert calls == ["openai/gpt-6-luna", "openai"]
