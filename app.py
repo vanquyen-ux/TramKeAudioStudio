@@ -45,25 +45,13 @@ def app_root() -> Path:
 LOCAL_MODEL_REPO = "Qwen/Qwen3-4B-GGUF"
 LOCAL_MODEL_FILENAME = "Qwen3-4B-Q4_K_M.gguf"
 LOCAL_MODEL_URL = "https://huggingface.co/Qwen/Qwen3-4B-GGUF/resolve/main/Qwen3-4B-Q4_K_M.gguf"
-LOCAL_MODEL_SIZE_HINT = 2_500_000_000
+LOCAL_MODEL_SIZE_HINT = 2_497_280_256
+LOCAL_MODEL_SHA256 = "7485fe6f11af29433bc51cab58009521f205840f5b4ae3a32fa7f92e8534fdf5"
 LLAMA_CPP_RELEASE = "b13327"
 _LOCAL_SERVER_PROCESS: subprocess.Popen | None = None
 _LOCAL_SERVER_PORT: int | None = None
 _LOCAL_SERVER_LOCK = threading.Lock()
 _LOCAL_SERVER_LOG: Any = None
-
-
-def app_data_dir() -> Path:
-    root = os.getenv("APPDATA") or str(Path.home() / ".config")
-    path = Path(root) / "TramKeAudioStudio"
-    path.mkdir(parents=True, exist_ok=True)
-    return path
-
-
-def app_root() -> Path:
-    if getattr(sys, "frozen", False):
-        return Path(sys.executable).resolve().parent
-    return Path(__file__).resolve().parent
 
 
 def local_model_path() -> Path:
@@ -184,6 +172,17 @@ def download_local_model(progress_callback: Any = None) -> Path:
         raise RuntimeError(
             "Tệp mô hình tải về chưa hoàn chỉnh hoặc không đúng định dạng GGUF. "
             "Ứng dụng giữ lại phần tải dở để có thể thử tiếp."
+        )
+    # Verify the exact official model file before it is loaded by the local runtime.
+    digest = hashlib.sha256()
+    with partial.open("rb") as model_stream:
+        for chunk in iter(lambda: model_stream.read(8 * 1024 * 1024), b""):
+            digest.update(chunk)
+    if digest.hexdigest().lower() != LOCAL_MODEL_SHA256:
+        partial.unlink(missing_ok=True)
+        raise RuntimeError(
+            "Mã kiểm tra SHA-256 của mô hình không khớp với tệp chính thức. "
+            "Ứng dụng đã loại bỏ tệp lỗi; hãy thử tải lại khi mạng ổn định."
         )
     partial.replace(target)
     if progress_callback:
@@ -378,6 +377,7 @@ def chat_completion(settings: dict[str, Any], messages: list[dict[str, str]], ma
         "top_p": 0.8,
         "max_tokens": max_tokens,
         "stream": False,
+        "chat_template_kwargs": {"enable_thinking": False},
     }
     result = http_json(f"http://127.0.0.1:{port}/v1/chat/completions", payload, "", timeout=900)
     try:
@@ -413,7 +413,7 @@ Hãy lập dàn ý gồm đúng {count} phân cảnh/chương có mạch truyệ
 Chỉ trả về JSON hợp lệ, không dùng markdown, theo cấu trúc:
 {{"scenes":[{{"title":"...","summary":"Tóm tắt diễn biến 2-3 câu","image_prompt":"A short English search phrase for a relevant landscape, place, building, object or environment photo; avoid identifiable people"}}]}}
 "title" và "summary" viết bằng tiếng Việt. "image_prompt" là cụm từ tìm ảnh ngắn bằng tiếng Anh, không phải prompt tạo ảnh AI. Không tạo nội dung cổ súy hành vi nguy hiểm."""
-    result = extract_json(chat_completion(settings, [{"role": "user", "content": prompt}], 2200))
+    result = extract_json(chat_completion(settings, [{"role": "user", "content": prompt}], 1800))
     scenes = result.get("scenes")
     if not isinstance(scenes, list) or len(scenes) < count:
         raise RuntimeError(f"AI không tạo đủ {count} phân cảnh. Hãy thử lại hoặc đổi mô hình.")
@@ -447,7 +447,7 @@ Yêu cầu:
 - Không lặp lại tiêu đề hoặc nhắc rằng đây là phân cảnh.
 - Không tự kết thúc toàn bộ câu chuyện trước phần cuối.
 Chỉ trả về nội dung truyện."""
-    return chat_completion(settings, [{"role": "user", "content": prompt}], 3800)
+    return chat_completion(settings, [{"role": "user", "content": prompt}], 1500)
 
 
 def is_free_image_license(license_name: str) -> bool:
@@ -1092,7 +1092,7 @@ class MainWindow(tk.Tk):
                 )
                 self.post("progress", (7, "AI cục bộ đã sẵn sàng. Không cần API key."))
             if not scenes:
-                self.post("progress", (2, "[1/5] Đang lập dàn ý câu chuyện..."))
+                self.post("progress", (8, "[1/5] Đang lập dàn ý câu chuyện..."))
                 outline = make_outline(self.settings, opts.topic, opts.idea, opts.minutes, opts.mode)
                 scenes = []
                 for idx, scene in enumerate(outline, start=1):
