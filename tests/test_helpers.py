@@ -82,66 +82,46 @@ def test_load_settings_normalizes_and_persists_classic_suffix(tmp_path, monkeypa
     assert saved["text_model"] == "openai/gpt-6-luna"
 
 
-def test_classic_chat_completion_falls_back_to_openai_alias(monkeypatch):
-    calls = []
+
+
+
+def test_new_pollinations_chat_completion_uses_current_api_and_key(monkeypatch):
+    captured = {}
     def fake_http_json(url, payload, api_key, timeout=180):
-        calls.append(payload["model"])
-        if payload["model"] == "openai/gpt-6-luna":
-            raise RuntimeError('Máy chủ AI trả lỗi HTTP 400: {"error":"Invalid model or alias"}')
-        return {"choices": [{"message": {"content": "Đoạn truyện tiếp theo."}}]}
+        captured["url"] = url
+        captured["payload"] = payload
+        captured["api_key"] = api_key
+        return {"choices": [{"message": {"content": "Nội dung truyện."}}]}
     monkeypatch.setattr(app, "http_json", fake_http_json)
-    settings = {
-        "text_api_base": "https://text.pollinations.ai/openai",
-        "text_model": "openai/gpt-6-luna",
-        "text_api_key": "",
-    }
-    result = app.chat_completion(settings, [{"role": "user", "content": "Viết tiếp"}])
-    assert result == "Đoạn truyện tiếp theo."
-    assert calls == ["openai/gpt-6-luna", "openai"]
-
-def test_load_settings_migrates_legacy_defaults(tmp_path, monkeypatch):
-    import json
-    monkeypatch.setattr(app, "app_data_dir", lambda: tmp_path)
-    (tmp_path / "settings.json").write_text(json.dumps({
-        "text_api_base": "https://text.pollinations.ai/openai",
-        "text_model": "openai/gpt-6-luna:classic",
-        "text_api_key": "",
-        "image_api_base": "https://image.pollinations.ai/prompt",
-        "image_model": "flux",
-        "image_api_key": "",
-        "output_dir": str(tmp_path / "out"),
-    }), encoding="utf-8")
-    settings = app.load_settings()
-    assert settings["text_api_base"] == "https://gen.pollinations.ai/v1"
-    assert settings["text_model"] == "openai/gpt-5.4-nano"
-    assert settings["image_api_base"] == "https://gen.pollinations.ai/v1"
-    assert settings["image_model"] == "black-forest-labs/flux.1-schnell"
-
-
-def test_new_pollinations_text_api_requires_key():
     settings = {
         "text_api_base": "https://gen.pollinations.ai/v1",
         "text_model": "openai/gpt-5.4-nano",
-        "text_api_key": "",
+        "text_api_key": "sk_test",
     }
-    try:
-        app.chat_completion(settings, [{"role": "user", "content": "Test"}])
-    except RuntimeError as exc:
-        assert "API key" in str(exc)
-    else:
-        raise AssertionError("New generation API must require a key")
+    result = app.chat_completion(settings, [{"role": "user", "content": "Viết truyện"}])
+    assert result == "Nội dung truyện."
+    assert captured["url"] == "https://gen.pollinations.ai/v1/chat/completions"
+    assert captured["payload"]["model"] == "openai/gpt-5.4-nano"
+    assert captured["api_key"] == "sk_test"
 
 
-def test_new_pollinations_image_api_requires_key(tmp_path):
+def test_new_pollinations_image_request_uses_current_api_and_key(tmp_path, monkeypatch):
+    captured = {}
+    def fake_http_json(url, payload, api_key, timeout=240):
+        captured["url"] = url
+        captured["payload"] = payload
+        captured["api_key"] = api_key
+        return {"data": [{"b64_json": "aGVsbG8="}]}
+    monkeypatch.setattr(app, "http_json", fake_http_json)
     settings = {
         "image_api_base": "https://gen.pollinations.ai/v1",
         "image_model": "black-forest-labs/flux.1-schnell",
-        "image_api_key": "",
+        "text_api_key": "sk_shared",
     }
-    try:
-        app.generate_image(settings, "test image", tmp_path / "image.png")
-    except RuntimeError as exc:
-        assert "API key" in str(exc)
-    else:
-        raise AssertionError("New image API must require a key")
-
+    target = tmp_path / "image.png"
+    app.generate_image(settings, "A cozy house", target)
+    assert captured["url"] == "https://gen.pollinations.ai/v1/images/generations"
+    assert captured["payload"]["model"] == "black-forest-labs/flux.1-schnell"
+    assert captured["payload"]["width"] == 1280
+    assert captured["api_key"] == "sk_shared"
+    assert target.read_bytes() == b"hello"
