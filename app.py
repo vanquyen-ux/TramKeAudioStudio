@@ -179,7 +179,7 @@ def chat_completion(settings: dict[str, Any], messages: list[dict[str, str]], ma
     base = str(settings.get("text_api_base", "")).strip()
     saved_model = str(settings.get("text_model", "")).strip()
     model = normalize_text_model_name(saved_model)
-    key = str(settings.get("text_api_key", "")).strip()
+    key = str(settings.get("text_api_key") or settings.get("image_api_key") or "").strip()
     if not base or not model:
         raise RuntimeError("Bạn cần cấu hình địa chỉ API và tên mô hình viết truyện trong mục Cài đặt AI.")
 
@@ -312,7 +312,7 @@ Chỉ trả về nội dung truyện."""
 def generate_image(settings: dict[str, Any], prompt: str, target: Path) -> None:
     base = str(settings.get("image_api_base") or "").strip().rstrip("/")
     model = str(settings.get("image_model", "black-forest-labs/flux.1-schnell")).strip()
-    key = str(settings.get("image_api_key") or "").strip()
+    key = str(settings.get("image_api_key") or settings.get("text_api_key") or "").strip()
     if not base or not model:
         raise RuntimeError("Bạn cần cấu hình địa chỉ API và tên mô hình tạo ảnh trong mục Cài đặt AI.")
 
