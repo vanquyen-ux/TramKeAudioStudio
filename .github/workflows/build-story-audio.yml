@@ -30,6 +30,7 @@ jobs:
           python -c "import base64,gzip,pathlib; p=pathlib.Path('story_audio_app.source.gz.b64'); pathlib.Path('story_audio_app.py').write_bytes(gzip.decompress(base64.b64decode(p.read_bytes())))"
           python -c "import base64,gzip,pathlib; p=pathlib.Path('apply_voice_patch.py.gz.b64'); pathlib.Path('apply_voice_patch.py').write_bytes(gzip.decompress(base64.b64decode(p.read_bytes())))"
           python apply_voice_patch.py
+          python fix_windowed_startup.py
 
       - name: Install dependencies
         shell: pwsh
@@ -39,7 +40,7 @@ jobs:
 
       - name: Check syntax
         shell: pwsh
-        run: python -m py_compile story_audio_app.py
+        run: python -m py_compile story_audio_app.py apply_voice_patch.py fix_windowed_startup.py
 
       - name: Run regression tests
         shell: pwsh
@@ -72,6 +73,7 @@ jobs:
           New-Item -ItemType Directory -Force dist/TramKeStoryAudio/SOURCE_CODE | Out-Null
           Copy-Item story_audio_app.py dist/TramKeStoryAudio/SOURCE_CODE/story_audio_app.py
           Copy-Item apply_voice_patch.py dist/TramKeStoryAudio/SOURCE_CODE/apply_voice_patch.py
+          Copy-Item fix_windowed_startup.py dist/TramKeStoryAudio/SOURCE_CODE/fix_windowed_startup.py
           if (-not (Test-Path dist/TramKeStoryAudio/TramKeStoryAudio.exe)) { throw 'EXE was not produced.' }
           Compress-Archive -Path dist/TramKeStoryAudio/* -DestinationPath dist/TramKeStoryAudio_Portable.zip -Force
 
