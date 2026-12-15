@@ -27,11 +27,12 @@ def test_extract_json_from_markdown_fence():
 def test_default_settings_use_free_no_key_endpoints(tmp_path, monkeypatch):
     monkeypatch.setattr(app, "app_data_dir", lambda: tmp_path)
     settings = app.load_settings()
-    assert settings["text_api_base"] == "https://text.pollinations.ai/openai"
-    assert settings["text_model"] == "openai"
+    assert settings["text_api_base"] == "https://gen.pollinations.ai/v1"
+    assert settings["text_model"] == "openai/gpt-5.4-nano"
     assert settings["text_api_key"] == ""
-    assert settings["image_api_base"] == "https://image.pollinations.ai/prompt"
+    assert settings["image_api_base"] == "https://gen.pollinations.ai/v1"
     assert settings["image_api_key"] == ""
+    assert settings["image_model"] == "black-forest-labs/flux.1-schnell"
 
 
 def test_project_manifest_is_saved_and_loaded(tmp_path):
@@ -97,3 +98,50 @@ def test_classic_chat_completion_falls_back_to_openai_alias(monkeypatch):
     result = app.chat_completion(settings, [{"role": "user", "content": "Viết tiếp"}])
     assert result == "Đoạn truyện tiếp theo."
     assert calls == ["openai/gpt-6-luna", "openai"]
+
+def test_load_settings_migrates_legacy_defaults(tmp_path, monkeypatch):
+    import json
+    monkeypatch.setattr(app, "app_data_dir", lambda: tmp_path)
+    (tmp_path / "settings.json").write_text(json.dumps({
+        "text_api_base": "https://text.pollinations.ai/openai",
+        "text_model": "openai/gpt-6-luna:classic",
+        "text_api_key": "",
+        "image_api_base": "https://image.pollinations.ai/prompt",
+        "image_model": "flux",
+        "image_api_key": "",
+        "output_dir": str(tmp_path / "out"),
+    }), encoding="utf-8")
+    settings = app.load_settings()
+    assert settings["text_api_base"] == "https://gen.pollinations.ai/v1"
+    assert settings["text_model"] == "openai/gpt-5.4-nano"
+    assert settings["image_api_base"] == "https://gen.pollinations.ai/v1"
+    assert settings["image_model"] == "black-forest-labs/flux.1-schnell"
+
+
+def test_new_pollinations_text_api_requires_key():
+    settings = {
+        "text_api_base": "https://gen.pollinations.ai/v1",
+        "text_model": "openai/gpt-5.4-nano",
+        "text_api_key": "",
+    }
+    try:
+        app.chat_completion(settings, [{"role": "user", "content": "Test"}])
+    except RuntimeError as exc:
+        assert "API key" in str(exc)
+    else:
+        raise AssertionError("New generation API must require a key")
+
+
+def test_new_pollinations_image_api_requires_key(tmp_path):
+    settings = {
+        "image_api_base": "https://gen.pollinations.ai/v1",
+        "image_model": "black-forest-labs/flux.1-schnell",
+        "image_api_key": "",
+    }
+    try:
+        app.generate_image(settings, "test image", tmp_path / "image.png")
+    except RuntimeError as exc:
+        assert "API key" in str(exc)
+    else:
+        raise AssertionError("New image API must require a key")
+
