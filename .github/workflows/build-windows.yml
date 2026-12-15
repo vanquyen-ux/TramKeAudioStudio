@@ -40,6 +40,16 @@ jobs:
            }
            exit $LASTEXITCODE
 
+      - name: Download llama.cpp CPU runtime
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force vendor/llama | Out-Null
+          Invoke-WebRequest -Uri "https://github.com/ggml-org/llama.cpp/releases/download/b13327/llama-b13327-bin-win-cpu-x64.zip" -OutFile vendor/llama-cpu.zip
+          Expand-Archive -Path vendor/llama-cpu.zip -DestinationPath vendor/llama -Force
+          if (-not (Get-ChildItem vendor/llama -Recurse -Filter llama-server.exe | Select-Object -First 1)) {
+            throw "llama-server.exe was not found in the downloaded runtime."
+          }
+
       - name: Build Windows app
         shell: pwsh
         run: |
@@ -54,6 +64,9 @@ jobs:
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force dist/TramKeAudioStudio/Output | Out-Null
+          New-Item -ItemType Directory -Force dist/TramKeAudioStudio/llama | Out-Null
+          Copy-Item vendor/llama/* dist/TramKeAudioStudio/llama -Recurse -Force
+          if (-not (Get-ChildItem dist/TramKeAudioStudio/llama -Recurse -Filter llama-server.exe | Select-Object -First 1)) { throw "llama-server.exe was not copied into the Portable folder." }
           Copy-Item README_VI.txt dist/TramKeAudioStudio/README_VI.txt
           Compress-Archive -Path dist/TramKeAudioStudio/* -DestinationPath dist/TramKeAudioStudio_Portable.zip -Force
           if (-not (Test-Path dist/TramKeAudioStudio/TramKeAudioStudio.exe)) { throw 'EXE was not produced.' }
