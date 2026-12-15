@@ -1,4 +1,4 @@
-TRẠM KỂ AUDIO STUDIO PORTABLE - PHIÊN BẢN 0.5
+TRẠM KỂ AUDIO STUDIO PORTABLE - PHIÊN BẢN 0.5.2
 ================================================
 
 CÀI ĐẶT VÀ MỞ ỨNG DỤNG
@@ -35,13 +35,12 @@ CẤU HÌNH AI MIỄN PHÍ MẶC ĐỊNH
 
 LƯU Ý VỀ GIỚI HẠN DỊCH VỤ MIỄN PHÍ
 ---------------------------------
-- Dịch vụ miễn phí có giới hạn lượt gọi/tốc độ và không cam kết hoạt động liên tục.
-- Nhà cung cấp có thể thay đổi hoặc ngừng endpoint miễn phí bất cứ lúc nào.
-- Một video 30-45 phút cần nhiều lần gọi AI; có thể phải tạm dừng rồi tiếp tục khi hạn mức được khôi phục.
-- Miễn phí không đảm bảo đủ ổn định để cam kết sản xuất một video mỗi ngày.
+- API mới yêu cầu secret key; các yêu cầu tạo nội dung có thể dùng số dư hoặc hạn mức của tài khoản và có thể phát sinh chi phí.
+- Không thể cam kết có chế độ tạo mới miễn phí/không cần key. Kiểm tra giá, quyền truy cập và giới hạn trước khi sử dụng.
+- Chỉ nhập key do người lớn quản lý/cho phép; không chia sẻ file settings.json hay key.
 - Không nhập thông tin cá nhân, riêng tư hoặc nhạy cảm vào prompt.
 
-GIỚI HẠN PHIÊN BẢN 0.5
+GIỚI HẠN PHIÊN BẢN 0.5.2.2
 ----------------------
 - AI tạo ảnh tĩnh theo từng phân cảnh, sau đó ứng dụng tạo hiệu ứng pan/zoom; chưa tạo clip video AI chuyển động độc lập.
 - Chưa có nhạc nền tự động, thumbnail AI hoặc upload YouTube.
