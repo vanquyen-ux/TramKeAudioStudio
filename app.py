@@ -1,12 +1,15 @@
 from __future__ import annotations
 
 import asyncio
+import hashlib
+import io
 import base64
 import json
 import os
 import queue
 import re
 import shutil
+import socket
 import subprocess
 import sys
 import tempfile
@@ -23,7 +26,7 @@ import tkinter as tk
 from tkinter import filedialog, messagebox, ttk
 
 APP_NAME = "Trạm Kể Audio Studio"
-APP_VERSION = "0.5.2"
+APP_VERSION = "0.6.0"
 
 
 def app_data_dir() -> Path:
@@ -39,15 +42,38 @@ def app_root() -> Path:
     return Path(__file__).resolve().parent
 
 
+LOCAL_MODEL_REPO = "Qwen/Qwen3-4B-GGUF"
+LOCAL_MODEL_FILENAME = "Qwen3-4B-Q4_K_M.gguf"
+LOCAL_MODEL_URL = "https://huggingface.co/Qwen/Qwen3-4B-GGUF/resolve/main/Qwen3-4B-Q4_K_M.gguf"
+LOCAL_MODEL_SIZE_HINT = 2_500_000_000
+LLAMA_CPP_RELEASE = "b13327"
+_LOCAL_SERVER_PROCESS: subprocess.Popen | None = None
+_LOCAL_SERVER_PORT: int | None = None
+_LOCAL_SERVER_LOCK = threading.Lock()
+_LOCAL_SERVER_LOG: Any = None
+
+
+def app_data_dir() -> Path:
+    root = os.getenv("APPDATA") or str(Path.home() / ".config")
+    path = Path(root) / "TramKeAudioStudio"
+    path.mkdir(parents=True, exist_ok=True)
+    return path
+
+
+def app_root() -> Path:
+    if getattr(sys, "frozen", False):
+        return Path(sys.executable).resolve().parent
+    return Path(__file__).resolve().parent
+
+
+def local_model_path() -> Path:
+    model_dir = app_data_dir() / "models"
+    model_dir.mkdir(parents=True, exist_ok=True)
+    return model_dir / LOCAL_MODEL_FILENAME
+
+
 def load_settings() -> dict[str, Any]:
-    defaults = {
-        # Current Pollinations API. Generation requires a user-authorized secret key.
-        "text_api_base": "https://gen.pollinations.ai/v1",
-        "text_model": "openai/gpt-5.4-nano",
-        "text_api_key": "",
-        "image_api_base": "https://gen.pollinations.ai/v1",
-        "image_model": "black-forest-labs/flux.1-schnell",
-        "image_api_key": "",
+    defaults: dict[str, Any] = {
         "output_dir": str(Path.home() / "Videos" / "TramKeAudioStudio"),
         "voice": "vi-VN-HoaiMyNeural",
         "speech_rate": "-5%",
@@ -60,22 +86,18 @@ def load_settings() -> dict[str, Any]:
                 defaults.update(saved)
     except Exception:
         pass
-    # Migrate the retired anonymous Classic endpoints to the current API.
-    # Keep any existing user-supplied API key, but do not invent one.
+
     changed = False
-    if str(defaults.get("text_api_base", "")).rstrip("/").lower() == "https://text.pollinations.ai/openai":
-        defaults["text_api_base"] = "https://gen.pollinations.ai/v1"
-        defaults["text_model"] = "openai/gpt-5.4-nano"
-        changed = True
-    if str(defaults.get("image_api_base", "")).rstrip("/").lower() == "https://image.pollinations.ai/prompt":
-        defaults["image_api_base"] = "https://gen.pollinations.ai/v1"
-        defaults["image_model"] = "black-forest-labs/flux.1-schnell"
-        changed = True
-    original_model = str(defaults.get("text_model", "")).strip()
-    normalized_model = normalize_text_model_name(original_model)
-    if normalized_model != original_model:
-        defaults["text_model"] = normalized_model
-        changed = True
+    for old_key in (
+        "text_api_base", "text_model", "text_api_key",
+        "image_api_base", "image_model", "image_api_key",
+    ):
+        if old_key in defaults:
+            defaults.pop(old_key, None)
+            changed = True
+    defaults["output_dir"] = str(defaults.get("output_dir") or Path.home() / "Videos" / "TramKeAudioStudio")
+    defaults["voice"] = str(defaults.get("voice") or "vi-VN-HoaiMyNeural")
+    defaults["speech_rate"] = str(defaults.get("speech_rate") or "-5%")
     if changed:
         try:
             save_settings(defaults)
@@ -85,17 +107,201 @@ def load_settings() -> dict[str, Any]:
     return defaults
 
 
-def normalize_text_model_name(model: str) -> str:
-    """Remove obsolete routing suffixes while preserving the selected model ID."""
-    value = str(model or "").strip()
-    if value.lower().endswith(":classic"):
-        value = value[:-len(":classic")].rstrip()
-    return value
-
-
 def save_settings(settings: dict[str, Any]) -> None:
+    clean = dict(settings)
+    for old_key in (
+        "text_api_base", "text_model", "text_api_key",
+        "image_api_base", "image_model", "image_api_key",
+    ):
+        clean.pop(old_key, None)
     path = app_data_dir() / "settings.json"
-    path.write_text(json.dumps(settings, ensure_ascii=False, indent=2), encoding="utf-8")
+    path.write_text(json.dumps(clean, ensure_ascii=False, indent=2), encoding="utf-8")
+
+
+def download_local_model(progress_callback: Any = None) -> Path:
+    """Download the public Qwen GGUF once; resume partial downloads."""
+    target = local_model_path()
+    if target.exists():
+        try:
+            with target.open("rb") as stream:
+                header = stream.read(4)
+            if target.stat().st_size > 2_000_000_000 and header == b"GGUF":
+                return target
+        except OSError:
+            pass
+        target.unlink(missing_ok=True)
+
+    if shutil.disk_usage(target.parent).free < 3_200_000_000:
+        raise RuntimeError(
+            "Ổ đĩa chứa AppData cần còn trống ít nhất khoảng 3,2 GB để tải mô hình AI cục bộ (tệp khoảng 2,5 GB). "
+            "Hãy giải phóng dung lượng rồi thử lại."
+        )
+
+    partial = target.with_suffix(target.suffix + ".part")
+    offset = partial.stat().st_size if partial.exists() else 0
+    headers = {
+        "User-Agent": "TramKeAudioStudio/0.6.0 (local model downloader)",
+        "Accept": "application/octet-stream",
+    }
+    if offset:
+        headers["Range"] = f"bytes={offset}-"
+    request = urllib.request.Request(LOCAL_MODEL_URL, headers=headers)
+    try:
+        with urllib.request.urlopen(request, timeout=120) as response:
+            status = getattr(response, "status", response.getcode())
+            mode = "ab" if offset and status == 206 else "wb"
+            downloaded = offset if mode == "ab" else 0
+            content_length = response.headers.get("Content-Length")
+            total = int(content_length) + downloaded if content_length and content_length.isdigit() else LOCAL_MODEL_SIZE_HINT
+            last_reported = -1
+            with partial.open(mode) as stream:
+                while True:
+                    chunk = response.read(1024 * 1024)
+                    if not chunk:
+                        break
+                    stream.write(chunk)
+                    downloaded += len(chunk)
+                    if progress_callback and total > 0:
+                        percent = min(99, int(downloaded * 100 / total))
+                        if percent != last_reported:
+                            progress_callback(percent, downloaded, total)
+                            last_reported = percent
+                stream.flush()
+                os.fsync(stream.fileno())
+    except Exception as exc:
+        raise RuntimeError(
+            "Không tải được mô hình AI Qwen3. Phần đã tải được giữ lại để lần sau tiếp tục. "
+            f"Kiểm tra Internet rồi thử lại. Chi tiết: {exc}"
+        ) from exc
+
+    size = partial.stat().st_size if partial.exists() else 0
+    try:
+        with partial.open("rb") as stream:
+            header = stream.read(4)
+    except OSError:
+        header = b""
+    if size < 2_000_000_000 or header != b"GGUF":
+        raise RuntimeError(
+            "Tệp mô hình tải về chưa hoàn chỉnh hoặc không đúng định dạng GGUF. "
+            "Ứng dụng giữ lại phần tải dở để có thể thử tiếp."
+        )
+    partial.replace(target)
+    if progress_callback:
+        progress_callback(100, size, size)
+    return target
+
+
+def find_llama_server() -> Path:
+    root = app_root() / "llama"
+    for candidate in (root / "llama-server.exe", app_root() / "llama-server.exe"):
+        if candidate.is_file():
+            return candidate
+    if root.exists():
+        for candidate in root.rglob("llama-server.exe"):
+            if candidate.is_file():
+                return candidate
+    raise RuntimeError("Bản Portable thiếu llama-server.exe. Hãy tải lại bộ Portable 0.6 đầy đủ.")
+
+
+def _free_local_port() -> int:
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as sock:
+        sock.bind(("127.0.0.1", 0))
+        return int(sock.getsockname()[1])
+
+
+def ensure_local_llm_server(model_path: Path, progress_callback: Any = None) -> int:
+    """Start a private CPU-only llama.cpp server bound only to localhost."""
+    global _LOCAL_SERVER_PROCESS, _LOCAL_SERVER_PORT, _LOCAL_SERVER_LOG
+    with _LOCAL_SERVER_LOCK:
+        if _LOCAL_SERVER_PROCESS is not None and _LOCAL_SERVER_PROCESS.poll() is None and _LOCAL_SERVER_PORT:
+            try:
+                with urllib.request.urlopen(
+                    f"http://127.0.0.1:{_LOCAL_SERVER_PORT}/health", timeout=2
+                ) as response:
+                    if response.status == 200:
+                        return _LOCAL_SERVER_PORT
+            except Exception:
+                pass
+
+        executable = find_llama_server()
+        port = _free_local_port()
+        threads = max(2, min(8, os.cpu_count() or 4))
+        log_path = app_data_dir() / "llama-server.log"
+        if _LOCAL_SERVER_LOG:
+            try:
+                _LOCAL_SERVER_LOG.close()
+            except Exception:
+                pass
+        _LOCAL_SERVER_LOG = log_path.open("a", encoding="utf-8", errors="replace")
+        command = [
+            str(executable), "--model", str(model_path),
+            "--host", "127.0.0.1", "--port", str(port),
+            "--ctx-size", "4096", "--threads", str(threads),
+            "--n-gpu-layers", "0",
+        ]
+        try:
+            _LOCAL_SERVER_PROCESS = subprocess.Popen(
+                command,
+                cwd=str(executable.parent),
+                stdin=subprocess.DEVNULL,
+                stdout=_LOCAL_SERVER_LOG,
+                stderr=subprocess.STDOUT,
+                creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+            )
+        except Exception as exc:
+            raise RuntimeError(f"Không khởi động được AI cục bộ: {exc}") from exc
+        _LOCAL_SERVER_PORT = port
+
+        deadline = time.time() + 240
+        last_note = 0.0
+        while time.time() < deadline:
+            if _LOCAL_SERVER_PROCESS.poll() is not None:
+                try:
+                    tail = log_path.read_text(encoding="utf-8", errors="replace")[-1800:]
+                except Exception:
+                    tail = ""
+                raise RuntimeError(
+                    "AI cục bộ không khởi động được. Kiểm tra file llama-server.log trong AppData.\n" + tail
+                )
+            try:
+                with urllib.request.urlopen(f"http://127.0.0.1:{port}/health", timeout=2) as response:
+                    if response.status == 200:
+                        if progress_callback:
+                            progress_callback("AI cục bộ đã sẵn sàng.")
+                        return port
+            except Exception:
+                pass
+            if progress_callback and time.time() - last_note > 10:
+                progress_callback("Đang nạp mô hình AI vào bộ nhớ máy tính...")
+                last_note = time.time()
+            time.sleep(1)
+        raise RuntimeError(
+            "Mô hình AI mất quá nhiều thời gian để khởi động. "
+            "Bạn có thể thử lại; bản nháp câu chuyện vẫn được lưu."
+        )
+
+
+def stop_local_llm_server() -> None:
+    global _LOCAL_SERVER_PROCESS, _LOCAL_SERVER_PORT, _LOCAL_SERVER_LOG
+    with _LOCAL_SERVER_LOCK:
+        process = _LOCAL_SERVER_PROCESS
+        _LOCAL_SERVER_PROCESS = None
+        _LOCAL_SERVER_PORT = None
+        if process is not None and process.poll() is None:
+            try:
+                process.terminate()
+                process.wait(timeout=5)
+            except Exception:
+                try:
+                    process.kill()
+                except Exception:
+                    pass
+        if _LOCAL_SERVER_LOG:
+            try:
+                _LOCAL_SERVER_LOG.close()
+            except Exception:
+                pass
+            _LOCAL_SERVER_LOG = None
 
 
 PROJECT_VERSION = 1
@@ -138,115 +344,51 @@ def file_is_ready(path: Path, minimum_size: int = 1024) -> bool:
     return path.is_file() and path.stat().st_size >= minimum_size
 
 
-def api_url(base: str, endpoint: str) -> str:
-    return base.rstrip("/") + "/" + endpoint.lstrip("/")
-
-
-def http_json(url: str, payload: dict[str, Any], api_key: str, timeout: int = 180) -> dict[str, Any]:
+def http_json(url: str, payload: dict[str, Any], api_key: str = "", timeout: int = 900) -> dict[str, Any]:
     data = json.dumps(payload, ensure_ascii=False).encode("utf-8")
     headers = {"Content-Type": "application/json", "Accept": "application/json"}
     if api_key:
         headers["Authorization"] = f"Bearer {api_key}"
-    req = urllib.request.Request(url, data=data, headers=headers, method="POST")
-    for attempt in range(2):
-        try:
-            with urllib.request.urlopen(req, timeout=timeout) as response:
-                raw = response.read()
-            break
-        except urllib.error.HTTPError as exc:
-            detail = exc.read(1200).decode("utf-8", errors="replace")
-            retry_after = exc.headers.get("Retry-After") if exc.headers else None
-            match = re.search(r"retry\s+after\s+(\d+)\s*s", detail, flags=re.IGNORECASE)
-            if not retry_after and match:
-                retry_after = match.group(1)
-            if attempt == 0 and exc.code in (402, 429, 503) and retry_after:
-                try:
-                    wait_seconds = max(1, min(90, int(float(retry_after))))
-                except ValueError:
-                    wait_seconds = 45
-                time.sleep(wait_seconds + 1)
-                continue
-            raise RuntimeError(f"Máy chủ AI trả lỗi HTTP {exc.code}: {detail}") from exc
-        except urllib.error.URLError as exc:
-            raise RuntimeError(f"Không kết nối được dịch vụ AI: {exc.reason}") from exc
+    request = urllib.request.Request(url, data=data, headers=headers, method="POST")
+    try:
+        with urllib.request.urlopen(request, timeout=timeout) as response:
+            raw = response.read()
+    except urllib.error.HTTPError as exc:
+        detail = exc.read(1600).decode("utf-8", errors="replace")
+        raise RuntimeError(f"AI cục bộ trả lỗi HTTP {exc.code}: {detail}") from exc
+    except urllib.error.URLError as exc:
+        raise RuntimeError(f"Không kết nối được AI cục bộ: {exc.reason}") from exc
     try:
         return json.loads(raw.decode("utf-8"))
     except Exception as exc:
-        raise RuntimeError("Dịch vụ AI trả về dữ liệu không phải JSON hợp lệ.") from exc
+        raise RuntimeError("AI cục bộ trả về dữ liệu JSON không hợp lệ.") from exc
 
 
 def chat_completion(settings: dict[str, Any], messages: list[dict[str, str]], max_tokens: int = 3500) -> str:
-    base = str(settings.get("text_api_base", "")).strip()
-    saved_model = str(settings.get("text_model", "")).strip()
-    model = normalize_text_model_name(saved_model)
-    key = str(settings.get("text_api_key") or settings.get("image_api_key") or "").strip()
-    if not base or not model:
-        raise RuntimeError("Bạn cần cấu hình địa chỉ API và tên mô hình viết truyện trong mục Cài đặt AI.")
-
-    is_new_pollinations = base.rstrip("/").lower() == "https://gen.pollinations.ai/v1"
-    is_legacy_classic = base.rstrip("/").lower() == "https://text.pollinations.ai/openai"
-    if not key:
-        if is_new_pollinations or is_legacy_classic:
-            raise RuntimeError(
-                "Pollinations hiện yêu cầu API key để tạo nội dung. "
-                "Hãy nhập khóa API hợp lệ trong Cài đặt AI. "
-                "Lưu ý: yêu cầu có thể sử dụng số dư/hạn mức tài khoản; không có chế độ tạo mới ẩn danh miễn phí được bảo đảm."
-            )
+    model_path = local_model_path()
+    if not model_path.is_file() or model_path.stat().st_size < 2_000_000_000:
         raise RuntimeError(
-            "Dịch vụ viết truyện này cần API key. Hãy kiểm tra cấu hình API trong mục Cài đặt AI."
+            "Chưa có mô hình AI cục bộ. Hãy nhấn TẠO VIDEO để ứng dụng tự tải mô hình Qwen3 (khoảng 2,5 GB)."
         )
-
-    # The current Pollinations API uses /v1/chat/completions and canonical model IDs.
-    endpoint = api_url(base, "chat/completions")
-    models_to_try = [model]
-    # Legacy endpoint compatibility is retained only for manually configured older installations.
-    if is_legacy_classic and model.lower() != "openai":
-        models_to_try.append("openai")
-
-    result: dict[str, Any] | None = None
-    last_error: Exception | None = None
-    for candidate in models_to_try:
-        payload = {
-            "model": candidate,
-            "messages": messages,
-            "max_tokens": max_tokens,
-        }
-        try:
-            result = http_json(endpoint, payload, key)
-            break
-        except RuntimeError as exc:
-            last_error = exc
-            message = str(exc).lower()
-            invalid_model = (
-                "invalid model" in message
-                or "invalid model or alias" in message
-                or "unknown model" in message
-                or "model or alias" in message
-            )
-            if is_legacy_classic and candidate != "openai" and invalid_model:
-                continue
-            if "http 400" in message and invalid_model:
-                raise RuntimeError(
-                    f"Tên mô hình '{candidate}' không được máy chủ AI chấp nhận. "
-                    "Ứng dụng đã thử cơ chế tương thích nhưng vẫn không thành công. "
-                    "Bạn có thể đổi mô hình trong Cài đặt AI; bản nháp hiện tại vẫn được giữ."
-                ) from exc
-            raise
-    if result is None:
-        raise RuntimeError(
-            f"Máy chủ AI không chấp nhận mô hình '{model}'. "
-            "Hãy kiểm tra danh mục mô hình hiện hành và cấu hình trong Cài đặt AI. Bản nháp vẫn được lưu."
-        ) from last_error
-
+    port = ensure_local_llm_server(model_path)
+    payload = {
+        "model": "Qwen3-4B",
+        "messages": messages,
+        "temperature": 0.7,
+        "top_p": 0.8,
+        "max_tokens": max_tokens,
+        "stream": False,
+    }
+    result = http_json(f"http://127.0.0.1:{port}/v1/chat/completions", payload, "", timeout=900)
     try:
         content = result["choices"][0]["message"]["content"]
     except Exception as exc:
-        raise RuntimeError("Phản hồi AI không có nội dung choices[0].message.content.") from exc
+        raise RuntimeError("AI cục bộ không trả về nội dung choices[0].message.content.") from exc
     if isinstance(content, list):
-        content = "\n".join(str(x.get("text", "")) for x in content if isinstance(x, dict))
-    content = str(content).strip()
+        content = "\n".join(str(item.get("text", "")) for item in content if isinstance(item, dict))
+    content = re.sub(r"<think>.*?</think>", "", str(content), flags=re.DOTALL).strip()
     if not content:
-        raise RuntimeError("AI trả về nội dung rỗng.")
+        raise RuntimeError("AI cục bộ trả về nội dung rỗng.")
     return content
 
 
