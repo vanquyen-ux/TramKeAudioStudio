@@ -27,7 +27,8 @@ LƯU BẢN NHÁP VÀ TIẾP TỤC KHI BỊ GIÁN ĐOẠN
 CẤU HÌNH AI MIỄN PHÍ MẶC ĐỊNH
 -----------------------------
 Ứng dụng được cấu hình sẵn các endpoint Pollinations Classic để thử nghiệm:
-- Viết truyện: https://text.pollinations.ai/openai (mô hình mặc định: openai).
+- Viết truyện: https://text.pollinations.ai/openai (alias dự phòng: openai).
+- Nếu file settings cũ có mô hình kết thúc bằng :classic, ứng dụng sẽ tự bỏ hậu tố này. Nếu endpoint Classic từ chối model ID mới, ứng dụng thử lại một lần bằng alias openai.
 - Tạo ảnh: https://image.pollinations.ai/prompt (mô hình mặc định: flux).
 - API key để trống ở chế độ mặc định.
 - Giọng đọc: edge-tts, giọng nữ vi-VN-HoaiMyNeural, cần Internet.
