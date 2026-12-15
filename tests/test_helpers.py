@@ -1,3 +1,4 @@
+import json
 import sys
 from pathlib import Path
 
@@ -20,19 +21,63 @@ def test_srt_time_format():
     assert app.srt_time(61.234) == "00:01:01,234"
 
 
-def test_extract_json_from_markdown_fence():
-    assert app.extract_json('```json\n{"a": 1}\n```') == {"a": 1}
+def test_extract_json_from_text():
+    assert app.extract_json('{"a": 1}') == {"a": 1}
 
 
-def test_default_settings_use_current_pollinations_endpoints(tmp_path, monkeypatch):
+def test_settings_remove_old_api_key_fields(tmp_path, monkeypatch):
+    monkeypatch.setattr(app, "app_data_dir", lambda: tmp_path)
+    (tmp_path / "settings.json").write_text(json.dumps({
+        "text_api_key": "old-secret",
+        "image_api_key": "old-image-secret",
+        "text_api_base": "https://gen.pollinations.ai/v1",
+        "output_dir": str(tmp_path / "out"),
+        "voice": "vi-VN-HoaiMyNeural",
+    }), encoding="utf-8")
+    settings = app.load_settings()
+    assert "text_api_key" not in settings
+    assert "image_api_key" not in settings
+    assert "text_api_base" not in settings
+    saved = json.loads((tmp_path / "settings.json").read_text(encoding="utf-8"))
+    assert "text_api_key" not in saved
+    assert "image_api_key" not in saved
+
+
+def test_default_settings_are_keyless(tmp_path, monkeypatch):
     monkeypatch.setattr(app, "app_data_dir", lambda: tmp_path)
     settings = app.load_settings()
-    assert settings["text_api_base"] == "https://gen.pollinations.ai/v1"
-    assert settings["text_model"] == "openai/gpt-5.4-nano"
-    assert settings["text_api_key"] == ""
-    assert settings["image_api_base"] == "https://gen.pollinations.ai/v1"
-    assert settings["image_api_key"] == ""
-    assert settings["image_model"] == "black-forest-labs/flux.1-schnell"
+    assert settings["voice"] == "vi-VN-HoaiMyNeural"
+    assert "text_api_key" not in settings
+    assert "image_api_key" not in settings
+
+
+def test_local_model_path_is_in_appdata(tmp_path, monkeypatch):
+    monkeypatch.setattr(app, "app_data_dir", lambda: tmp_path)
+    assert app.local_model_path() == tmp_path / "models" / app.LOCAL_MODEL_FILENAME
+
+
+def test_free_image_license_filter():
+    assert app.is_free_image_license("Public domain")
+    assert app.is_free_image_license("CC0 1.0")
+    assert not app.is_free_image_license("CC BY-SA 4.0")
+    assert not app.is_free_image_license("CC BY-NC 4.0")
+
+
+def test_procedural_image_fallback_is_1280x720(tmp_path):
+    target = tmp_path / "scene.png"
+    info = app.make_procedural_illustration("sunset village", target)
+    from PIL import Image
+    with Image.open(target) as picture:
+        assert picture.size == (1280, 720)
+    assert info["source"] == "Original procedural illustration"
+
+
+def test_generate_image_uses_procedural_fallback_when_commons_has_no_result(tmp_path, monkeypatch):
+    monkeypatch.setattr(app, "commons_search_download", lambda prompt, target: None)
+    target = tmp_path / "scene.png"
+    info = app.generate_image({}, "quiet village at sunset", target)
+    assert target.exists()
+    assert info["source"] == "Original procedural illustration"
 
 
 def test_project_manifest_is_saved_and_loaded(tmp_path):
@@ -63,103 +108,3 @@ def test_file_is_ready(tmp_path):
     large.write_bytes(b"x" * 2048)
     assert not app.file_is_ready(small, 1000)
     assert app.file_is_ready(large, 1000)
-
-
-def test_normalize_obsolete_classic_suffix():
-    assert app.normalize_text_model_name("openai/gpt-6-luna:classic") == "openai/gpt-6-luna"
-    assert app.normalize_text_model_name("openai") == "openai"
-
-
-def test_load_settings_normalizes_and_persists_classic_suffix(tmp_path, monkeypatch):
-    monkeypatch.setattr(app, "app_data_dir", lambda: tmp_path)
-    (tmp_path / "settings.json").write_text(
-        '{"text_model":"openai/gpt-6-luna:classic","output_dir":"' + str(tmp_path / "out").replace("\\", "\\\\") + '"}',
-        encoding="utf-8",
-    )
-    settings = app.load_settings()
-    assert settings["text_model"] == "openai/gpt-6-luna"
-    saved = __import__("json").loads((tmp_path / "settings.json").read_text(encoding="utf-8"))
-    assert saved["text_model"] == "openai/gpt-6-luna"
-
-
-
-
-
-def test_new_pollinations_chat_completion_uses_current_api_and_key(monkeypatch):
-    captured = {}
-    def fake_http_json(url, payload, api_key, timeout=180):
-        captured["url"] = url
-        captured["payload"] = payload
-        captured["api_key"] = api_key
-        return {"choices": [{"message": {"content": "Nội dung truyện."}}]}
-    monkeypatch.setattr(app, "http_json", fake_http_json)
-    settings = {
-        "text_api_base": "https://gen.pollinations.ai/v1",
-        "text_model": "openai/gpt-5.4-nano",
-        "text_api_key": "sk_test",
-    }
-    result = app.chat_completion(settings, [{"role": "user", "content": "Viết truyện"}])
-    assert result == "Nội dung truyện."
-    assert captured["url"] == "https://gen.pollinations.ai/v1/chat/completions"
-    assert captured["payload"]["model"] == "openai/gpt-5.4-nano"
-    assert "temperature" not in captured["payload"]
-    assert captured["api_key"] == "sk_test"
-
-
-def test_new_pollinations_image_request_uses_current_api_and_key(tmp_path, monkeypatch):
-    captured = {}
-    def fake_http_json(url, payload, api_key, timeout=240):
-        captured["url"] = url
-        captured["payload"] = payload
-        captured["api_key"] = api_key
-        return {"data": [{"b64_json": "aGVsbG8="}]}
-    monkeypatch.setattr(app, "http_json", fake_http_json)
-    settings = {
-        "image_api_base": "https://gen.pollinations.ai/v1",
-        "image_model": "black-forest-labs/flux.1-schnell",
-        "text_api_key": "sk_shared",
-    }
-    target = tmp_path / "image.png"
-    app.generate_image(settings, "A cozy house", target)
-    assert captured["url"] == "https://gen.pollinations.ai/v1/images/generations"
-    assert captured["payload"]["model"] == "black-forest-labs/flux.1-schnell"
-    assert captured["payload"]["width"] == 1280
-    assert captured["api_key"] == "sk_shared"
-    assert target.read_bytes() == b"hello"
-
-
-def test_load_settings_migrates_legacy_defaults(tmp_path, monkeypatch):
-    import json
-    monkeypatch.setattr(app, "app_data_dir", lambda: tmp_path)
-    (tmp_path / "settings.json").write_text(json.dumps({
-        "text_api_base": "https://text.pollinations.ai/openai",
-        "text_model": "openai/gpt-6-luna:classic",
-        "text_api_key": "sk_saved",
-        "image_api_base": "https://image.pollinations.ai/prompt",
-        "image_model": "flux",
-        "image_api_key": "",
-        "output_dir": str(tmp_path / "out"),
-    }), encoding="utf-8")
-    settings = app.load_settings()
-    assert settings["text_api_base"] == "https://gen.pollinations.ai/v1"
-    assert settings["text_model"] == "openai/gpt-5.4-nano"
-    assert settings["image_api_base"] == "https://gen.pollinations.ai/v1"
-    assert settings["image_model"] == "black-forest-labs/flux.1-schnell"
-    assert settings["text_api_key"] == "sk_saved"
-    saved = json.loads((tmp_path / "settings.json").read_text(encoding="utf-8"))
-    assert saved["text_api_base"] == "https://gen.pollinations.ai/v1"
-
-
-def test_new_pollinations_text_key_can_be_shared_from_image_key(monkeypatch):
-    seen = {}
-    def fake_http_json(url, payload, api_key, timeout=180):
-        seen["api_key"] = api_key
-        return {"choices": [{"message": {"content": "Nội dung."}}]}
-    monkeypatch.setattr(app, "http_json", fake_http_json)
-    result = app.chat_completion({
-        "text_api_base": "https://gen.pollinations.ai/v1",
-        "text_model": "openai/gpt-5.4-nano",
-        "image_api_key": "sk_shared",
-    }, [{"role": "user", "content": "test"}])
-    assert result == "Nội dung."
-    assert seen["api_key"] == "sk_shared"
