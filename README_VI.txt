@@ -24,13 +24,13 @@ LƯU BẢN NHÁP VÀ TIẾP TỤC KHI BỊ GIÁN ĐOẠN
 - Khi video MP4 hoàn thành thành công, ứng dụng tự dọn thư mục dự án tạm để chỉ giữ video cuối cùng trong thư mục Output.
 - Không tự xóa thư mục dự án trong AppData khi bạn vẫn muốn tiếp tục làm video.
 
-CẤU HÌNH AI MIỄN PHÍ MẶC ĐỊNH
+CẤU HÌNH API AI
 -----------------------------
-Ứng dụng được cấu hình sẵn các endpoint Pollinations Classic để thử nghiệm:
-- Viết truyện: https://text.pollinations.ai/openai (alias dự phòng: openai).
-- Nếu file settings cũ có mô hình kết thúc bằng :classic, ứng dụng sẽ tự bỏ hậu tố này. Nếu endpoint Classic từ chối model ID mới, ứng dụng thử lại một lần bằng alias openai.
-- Tạo ảnh: https://image.pollinations.ai/prompt (mô hình mặc định: flux).
-- API key để trống ở chế độ mặc định.
+Ứng dụng sử dụng API Pollinations mới:
+- Viết truyện: https://gen.pollinations.ai/v1 (mô hình mặc định: openai/gpt-5.4-nano).
+- Tạo ảnh: https://gen.pollinations.ai/v1 (mô hình mặc định: black-forest-labs/flux.1-schnell).
+- Cả hai chức năng đều yêu cầu secret API key hợp lệ. Có thể nhập key ở ô Viết truyện để dùng chung cho tạo ảnh; ô Image API key chỉ cần nếu muốn dùng key riêng.
+- Các endpoint Classic ẩn danh cũ được tự động thay thế khi ứng dụng mở settings cũ.
 - Giọng đọc: edge-tts, giọng nữ vi-VN-HoaiMyNeural, cần Internet.
 
 LƯU Ý VỀ GIỚI HẠN DỊCH VỤ MIỄN PHÍ
@@ -40,7 +40,7 @@ LƯU Ý VỀ GIỚI HẠN DỊCH VỤ MIỄN PHÍ
 - Chỉ nhập key do người lớn quản lý/cho phép; không chia sẻ file settings.json hay key.
 - Không nhập thông tin cá nhân, riêng tư hoặc nhạy cảm vào prompt.
 
-GIỚI HẠN PHIÊN BẢN 0.5.2.2
+GIỚI HẠN PHIÊN BẢN 0.5.2
 ----------------------
 - AI tạo ảnh tĩnh theo từng phân cảnh, sau đó ứng dụng tạo hiệu ứng pan/zoom; chưa tạo clip video AI chuyển động độc lập.
 - Chưa có nhạc nền tự động, thumbnail AI hoặc upload YouTube.
