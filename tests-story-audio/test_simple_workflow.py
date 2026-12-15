@@ -49,15 +49,15 @@ def test_default_settings_use_local_ai_and_vieneu_story_voice():
     assert settings["provider"] == "ollama"
     assert settings["ollama_model_auto"] is True
     assert settings["tts_engine"] == "vieneu"
-    assert settings["tts_voice"] == "Thiện Minh"
+    assert settings["tts_voice"] == "Thanh Bình"
     assert settings["api_key"] == ""
 
 
 def test_vieneu_preset_voice_catalog_has_storytelling_voices():
-    assert len(app.VIENEU_PRESET_VOICES) == 25
+    assert len(app.VIENEU_PRESET_VOICES) == 20
     assert app.VIENEU_DEFAULT_VOICE in app.VIENEU_PRESET_VOICES
-    assert "Thiện Minh" in app.VIENEU_PRESET_VOICES
-    assert "Thiền Tâm Đức" in app.VIENEU_PRESET_VOICES
+    assert "Thanh Bình" in app.VIENEU_PRESET_VOICES
+    assert "Thái Sơn" in app.VIENEU_PRESET_VOICES
     assert "Ngọc Linh" in app.VIENEU_PRESET_VOICES
 
 
@@ -83,6 +83,6 @@ def test_old_settings_migrate_to_local_vieneu_pipeline(tmp_path, monkeypatch):
     migrated = app.load_settings()
     assert migrated["provider"] == "ollama"
     assert migrated["tts_engine"] == "vieneu"
-    assert migrated["tts_voice"] == "Thiện Minh"
-    assert migrated["voice"] == "Thiện Minh"
+    assert migrated["tts_voice"] == "Thanh Bình"
+    assert migrated["voice"] == "Thanh Bình"
     assert migrated["api_key"] == "kept-as-optional"

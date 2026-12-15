@@ -22,9 +22,8 @@ AI VIẾT TRUYỆN — CHẠY TRÊN MÁY
 GIỌNG KỂ TIẾNG VIỆT
 -------------------
 - Dùng VieNeu-TTS v3 Turbo với nhiều giọng tiếng Việt dựng sẵn, phong cách đọc tự
-  nhiên hoặc kể chuyện; mặc định là giọng nam miền Bắc “Thiện Minh”.
-- Có thể đổi giọng trong Cài đặt. Các preset kể chuyện khác gồm “Thiền Tâm Đức”,
-  “Thanh Bình”, “Thái Sơn”, “Ngọc Linh”, “Thục Đoan”, “Mỹ Duyên”, “Quỳnh Anh”,
+  nhiên hoặc kể chuyện; mặc định là giọng nam miền Bắc “Thanh Bình” (phong cách kể chuyện).
+- Có thể đổi giọng trong Cài đặt. Các preset kể chuyện khác gồm “Thái Sơn”, “Ngọc Linh”, “Thục Đoan”, “Mỹ Duyên”, “Quỳnh Anh”,
   “Đức Trí” và “Kim Thanh”.
 - Đây là giọng preset của mô hình, không phải bản sao giọng của một người cụ thể.
   Ứng dụng không có chức năng nhân bản giọng người thật.
