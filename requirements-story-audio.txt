@@ -1,5 +1,5 @@
 imageio-ffmpeg>=0.6.0
 mutagen>=1.47.0
-piper-tts==1.9.1
+vieneu==3.8.7
 pyinstaller>=6.0.0
 pytest>=8.0.0

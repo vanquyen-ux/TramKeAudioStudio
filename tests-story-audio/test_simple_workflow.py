@@ -5,18 +5,27 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import story_audio_app as app
 
 
-def test_duration_plan_scales_words_and_chapters():
-    short = app.calculate_story_plan(30)
-    long = app.calculate_story_plan(45)
-    assert short["duration_target_minutes"] == 30
-    assert long["duration_target_minutes"] == 45
-    assert long["target_units"] > short["target_units"]
-    assert 8 <= short["chapter_count"] <= 14
-    assert 8 <= long["chapter_count"] <= 14
+def test_default_duration_is_twenty_minutes_and_plan_is_about_twenty():
+    plan = app.calculate_story_plan(20)
+    assert plan["duration_target_minutes"] == 20
+    assert plan["target_units"] == 3600
+    assert plan["chapter_count"] == 7
 
 
-def test_duration_plan_clamps_requested_minutes():
-    assert app.calculate_story_plan(10)["duration_target_minutes"] == 30
+def test_short_duration_choices_scale_story_plan():
+    short = app.calculate_story_plan(15)
+    target = app.calculate_story_plan(20)
+    longer = app.calculate_story_plan(25)
+    assert short["target_units"] == 2700
+    assert target["target_units"] == 3600
+    assert longer["target_units"] == 4500
+    assert short["chapter_count"] == 5
+    assert target["chapter_count"] == 7
+    assert longer["chapter_count"] == 8
+
+
+def test_duration_plan_clamps_invalid_legacy_values():
+    assert app.calculate_story_plan(10)["duration_target_minutes"] == 15
     assert app.calculate_story_plan(100)["duration_target_minutes"] == 45
 
 
@@ -35,39 +44,45 @@ def test_continuation_prompt_requests_missing_length_without_repeating():
     assert "tuyệt đối không chép lại" in prompt
 
 
-def test_new_defaults_use_local_ai_and_offline_voice():
+def test_default_settings_use_local_ai_and_vieneu_story_voice():
     settings = app.default_settings()
     assert settings["provider"] == "ollama"
     assert settings["ollama_model_auto"] is True
-    assert settings["tts_engine"] == "piper"
+    assert settings["tts_engine"] == "vieneu"
+    assert settings["tts_voice"] == "Thiện Minh"
     assert settings["api_key"] == ""
 
 
+def test_vieneu_preset_voice_catalog_has_storytelling_voices():
+    assert len(app.VIENEU_PRESET_VOICES) == 25
+    assert app.VIENEU_DEFAULT_VOICE in app.VIENEU_PRESET_VOICES
+    assert "Thiện Minh" in app.VIENEU_PRESET_VOICES
+    assert "Thiền Tâm Đức" in app.VIENEU_PRESET_VOICES
+    assert "Ngọc Linh" in app.VIENEU_PRESET_VOICES
+
+
 def test_model_selection_matches_available_memory():
+    assert app.choose_ollama_model(4) == "qwen3:0.6b"
+    assert app.choose_ollama_model(7.9) == "qwen3:0.6b"
     assert app.choose_ollama_model(8) == "qwen3:1.7b"
-    assert app.choose_ollama_model(11.9) == "qwen3:1.7b"
-    assert app.choose_ollama_model(12) == "qwen3:4b"
+    assert app.choose_ollama_model(15.9) == "qwen3:1.7b"
+    assert app.choose_ollama_model(16) == "qwen3:4b"
     assert app.choose_ollama_model(32) == "qwen3:4b"
 
 
-def test_piper_rate_is_bounded_and_converts_to_length_scale():
-    assert app._piper_length_scale("0%") == 1.0
-    assert app._piper_length_scale("+10%") < 1.0
-    assert app._piper_length_scale("-10%") > 1.0
-    assert app._piper_length_scale("+100%") == app._piper_length_scale("+20%")
-
-
-def test_old_settings_migrate_to_local_pipeline(tmp_path, monkeypatch):
+def test_old_settings_migrate_to_local_vieneu_pipeline(tmp_path, monkeypatch):
     settings_dir = tmp_path / "appdata"
     settings_dir.mkdir()
     (settings_dir / "settings.json").write_text(
-        '{"provider":"pollinations","api_key":"kept-as-optional","ollama_model":"qwen2.5:7b","voice":"vi-VN-HoaiMyNeural"}',
+        '{"app_version":"1.2.0","provider":"ollama","api_key":"kept-as-optional",'
+        '"ollama_model":"qwen3:1.7b","tts_engine":"piper",'
+        '"voice":"vi_VN-vais1000-medium"}',
         encoding="utf-8",
     )
     monkeypatch.setattr(app, "data_dir", lambda: settings_dir)
     migrated = app.load_settings()
     assert migrated["provider"] == "ollama"
-    assert migrated["ollama_model"] == "qwen3:1.7b"
-    assert migrated["ollama_model_auto"] is True
-    assert migrated["tts_engine"] == "piper"
+    assert migrated["tts_engine"] == "vieneu"
+    assert migrated["tts_voice"] == "Thiện Minh"
+    assert migrated["voice"] == "Thiện Minh"
     assert migrated["api_key"] == "kept-as-optional"

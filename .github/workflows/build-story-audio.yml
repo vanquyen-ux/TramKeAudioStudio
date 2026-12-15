@@ -45,8 +45,15 @@ jobs:
         run: |
           python -m PyInstaller --noconfirm --clean --windowed --onedir `
             --name TramKeStoryAudio `
-            --collect-all piper_tts `
+            --collect-all vieneu `
+            --collect-all vieneu_utils `
             --collect-all onnxruntime `
+            --collect-all sea_g2p `
+            --collect-all kaldi_native_fbank `
+            --collect-all soundfile `
+            --collect-all soxr `
+            --collect-all tokenizers `
+            --collect-all huggingface_hub `
             --collect-all imageio_ffmpeg `
             --collect-all mutagen `
             story_audio_app.py
