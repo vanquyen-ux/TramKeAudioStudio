@@ -209,7 +209,6 @@ def chat_completion(settings: dict[str, Any], messages: list[dict[str, str]], ma
         payload = {
             "model": candidate,
             "messages": messages,
-            "temperature": 0.8,
             "max_tokens": max_tokens,
         }
         try:
@@ -527,15 +526,15 @@ class SettingsDialog(tk.Toplevel):
         ttk.Label(inner, text="Tạo ảnh: https://gen.pollinations.ai/v1  |  Mô hình: black-forest-labs/flux.1-schnell", wraplength=640).pack(anchor="w", pady=(2, 10))
         ttk.Label(inner, text="API tạo nội dung hiện yêu cầu secret API key. Việc gọi AI có thể dùng số dư/hạn mức tài khoản và có thể phát sinh chi phí. Chỉ nhập key do người lớn quản lý/cho phép.", wraplength=640, foreground="#8a5a00").pack(anchor="w", pady=(0, 10))
         ttk.Separator(inner).pack(fill="x", pady=10)
-        ttk.Label(inner, text="Cài đặt nâng cao (không bắt buộc)", font=("Segoe UI", 12, "bold")).pack(anchor="w", pady=(0, 8))
+        ttk.Label(inner, text="Thông tin kết nối", font=("Segoe UI", 12, "bold")).pack(anchor="w", pady=(0, 8))
         self._field(inner, "Địa chỉ API viết truyện", "text_api_base")
         self._field(inner, "Tên mô hình viết truyện", "text_model")
-        self._field(inner, "Secret API key (dùng cho viết truyện)", "text_api_key", show="•")
+        self._field(inner, "Secret API key (có thể dùng chung cho viết truyện và tạo ảnh)", "text_api_key", show="•")
         ttk.Separator(inner).pack(fill="x", pady=14)
         ttk.Label(inner, text="Cài đặt tạo hình ảnh", font=("Segoe UI", 12, "bold")).pack(anchor="w", pady=(0, 8))
         self._field(inner, "Image API Base", "image_api_base")
         self._field(inner, "Tên mô hình tạo ảnh", "image_model")
-        self._field(inner, "Image API key (dùng để tạo ảnh)", "image_api_key", show="•")
+        self._field(inner, "Image API key riêng (không bắt buộc nếu đã nhập key ở trên)", "image_api_key", show="•")
         ttk.Separator(inner).pack(fill="x", pady=14)
         ttk.Label(inner, text="Giọng đọc", font=("Segoe UI", 12, "bold")).pack(anchor="w", pady=(0, 8))
         voice_frame = ttk.Frame(inner)
@@ -544,8 +543,13 @@ class SettingsDialog(tk.Toplevel):
         self.vars["voice"] = tk.StringVar(value=settings.get("voice", "vi-VN-HoaiMyNeural"))
         ttk.Combobox(voice_frame, textvariable=self.vars["voice"], state="readonly", values=["vi-VN-HoaiMyNeural", "vi-VN-NamMinhNeural"], width=28).pack(side="right")
         self._field(inner, "Tốc độ đọc (ví dụ -5%, +0%, +5%)", "speech_rate")
-        note = ("Lưu ý: endpoint Pollinations Classic cũ có thể thay đổi model/giới hạn truy cập; ứng dụng tự bỏ hậu tố :classic và thử alias openai khi model đã lưu không hợp lệ. "
-                "Các API key tùy chỉnh được lưu trong AppData của Windows; không chia sẻ file settings.json.")
+        note = (
+            "Pollinations hiện yêu cầu secret key cho cả viết truyện và tạo ảnh. "
+            "Có thể nhập key ở ô Viết truyện để dùng chung cho cả hai; ô Image API key chỉ cần "
+            "nếu muốn dùng một key riêng. Yêu cầu có thể sử dụng số dư/hạn mức tài khoản. "
+            "Nhờ người lớn kiểm tra quyền truy cập và ngân sách trước khi sử dụng. "
+            "Key được lưu trong AppData của Windows; không chia sẻ file settings.json."
+        )
         ttk.Label(inner, text=note, wraplength=640, foreground="#8a5a00").pack(anchor="w", pady=12)
         buttons = ttk.Frame(body)
         buttons.pack(fill="x", pady=(10, 0))
