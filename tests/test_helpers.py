@@ -24,7 +24,7 @@ def test_extract_json_from_markdown_fence():
     assert app.extract_json('```json\n{"a": 1}\n```') == {"a": 1}
 
 
-def test_default_settings_use_free_no_key_endpoints(tmp_path, monkeypatch):
+def test_default_settings_use_current_pollinations_endpoints(tmp_path, monkeypatch):
     monkeypatch.setattr(app, "app_data_dir", lambda: tmp_path)
     settings = app.load_settings()
     assert settings["text_api_base"] == "https://gen.pollinations.ai/v1"
@@ -102,6 +102,7 @@ def test_new_pollinations_chat_completion_uses_current_api_and_key(monkeypatch):
     assert result == "Nội dung truyện."
     assert captured["url"] == "https://gen.pollinations.ai/v1/chat/completions"
     assert captured["payload"]["model"] == "openai/gpt-5.4-nano"
+    assert "temperature" not in captured["payload"]
     assert captured["api_key"] == "sk_test"
 
 
@@ -125,3 +126,40 @@ def test_new_pollinations_image_request_uses_current_api_and_key(tmp_path, monke
     assert captured["payload"]["width"] == 1280
     assert captured["api_key"] == "sk_shared"
     assert target.read_bytes() == b"hello"
+
+
+def test_load_settings_migrates_legacy_defaults(tmp_path, monkeypatch):
+    import json
+    monkeypatch.setattr(app, "app_data_dir", lambda: tmp_path)
+    (tmp_path / "settings.json").write_text(json.dumps({
+        "text_api_base": "https://text.pollinations.ai/openai",
+        "text_model": "openai/gpt-6-luna:classic",
+        "text_api_key": "sk_saved",
+        "image_api_base": "https://image.pollinations.ai/prompt",
+        "image_model": "flux",
+        "image_api_key": "",
+        "output_dir": str(tmp_path / "out"),
+    }), encoding="utf-8")
+    settings = app.load_settings()
+    assert settings["text_api_base"] == "https://gen.pollinations.ai/v1"
+    assert settings["text_model"] == "openai/gpt-5.4-nano"
+    assert settings["image_api_base"] == "https://gen.pollinations.ai/v1"
+    assert settings["image_model"] == "black-forest-labs/flux.1-schnell"
+    assert settings["text_api_key"] == "sk_saved"
+    saved = json.loads((tmp_path / "settings.json").read_text(encoding="utf-8"))
+    assert saved["text_api_base"] == "https://gen.pollinations.ai/v1"
+
+
+def test_new_pollinations_text_key_can_be_shared_from_image_key(monkeypatch):
+    seen = {}
+    def fake_http_json(url, payload, api_key, timeout=180):
+        seen["api_key"] = api_key
+        return {"choices": [{"message": {"content": "Nội dung."}}]}
+    monkeypatch.setattr(app, "http_json", fake_http_json)
+    result = app.chat_completion({
+        "text_api_base": "https://gen.pollinations.ai/v1",
+        "text_model": "openai/gpt-5.4-nano",
+        "image_api_key": "sk_shared",
+    }, [{"role": "user", "content": "test"}])
+    assert result == "Nội dung."
+    assert seen["api_key"] == "sk_shared"
