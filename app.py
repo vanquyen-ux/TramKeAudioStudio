@@ -310,50 +310,59 @@ Chỉ trả về nội dung truyện."""
 
 
 def generate_image(settings: dict[str, Any], prompt: str, target: Path) -> None:
-    base = str(settings.get("image_api_base") or "").strip()
-    model = str(settings.get("image_model", "flux")).strip() or "flux"
+    base = str(settings.get("image_api_base") or "").strip().rstrip("/")
+    model = str(settings.get("image_model", "black-forest-labs/flux.1-schnell")).strip()
     key = str(settings.get("image_api_key") or "").strip()
-    if not base:
-        raise RuntimeError("Bạn chưa cấu hình địa chỉ API tạo ảnh trong mục Cài đặt AI.")
+    if not base or not model:
+        raise RuntimeError("Bạn cần cấu hình địa chỉ API và tên mô hình tạo ảnh trong mục Cài đặt AI.")
 
-    # Pollinations Classic: anonymous, rate-limited image endpoint (no key).
-    if base.rstrip("/").lower() == "https://image.pollinations.ai/prompt":
-        clean_prompt = prompt + ". Cinematic story illustration, wide 16:9 landscape composition, no text."
-        query = urllib.parse.urlencode({"model": model, "width": 1280, "height": 720, "nologo": "true", "safe": "true"})
-        image_url = f"{base.rstrip('/')}/{urllib.parse.quote(clean_prompt, safe='')}?{query}"
-        request = urllib.request.Request(image_url, headers={"User-Agent": "TramKeAudioStudio/0.4", "Accept": "image/*"})
-        for attempt in range(2):
+    if base.lower() == "https://gen.pollinations.ai/v1":
+        if not key:
+            raise RuntimeError(
+                "Pollinations hiện yêu cầu API key để tạo ảnh mới. "
+                "Hãy nhập khóa API hợp lệ trong Cài đặt AI. "
+                "Lượt tạo ảnh có thể sử dụng số dư/hạn mức tài khoản."
+            )
+        payload = {
+            "model": model,
+            "prompt": prompt + ". Cinematic story illustration, wide 16:9 landscape composition, no text.",
+            "width": 1280,
+            "height": 720,
+            "n": 1,
+            "response_format": "b64_json",
+        }
+        result = http_json(api_url(base, "images/generations"), payload, key, timeout=240)
+        try:
+            item = result["data"][0]
+        except Exception as exc:
+            raise RuntimeError("Dịch vụ tạo ảnh không trả về data[0].") from exc
+        if item.get("b64_json"):
+            target.write_bytes(base64.b64decode(item["b64_json"]))
+            return
+        image_url = item.get("url")
+        if image_url:
+            request = urllib.request.Request(
+                str(image_url), headers={"User-Agent": "TramKeAudioStudio/0.5.2"}
+            )
             try:
-                with urllib.request.urlopen(request, timeout=240) as response:
-                    image_bytes = response.read()
-                    content_type = response.headers.get("Content-Type", "")
-                break
-            except urllib.error.HTTPError as exc:
-                detail = exc.read(1200).decode("utf-8", errors="replace")
-                retry_after = exc.headers.get("Retry-After") if exc.headers else None
-                match = re.search(r"retry\s+after\s+(\d+)\s*s", detail, flags=re.IGNORECASE)
-                if not retry_after and match:
-                    retry_after = match.group(1)
-                if attempt == 0 and exc.code in (402, 429, 503) and (retry_after or "FREE_LIMIT" in detail):
-                    try:
-                        wait_seconds = max(1, min(90, int(float(retry_after or 45))))
-                    except ValueError:
-                        wait_seconds = 45
-                    time.sleep(wait_seconds + 1)
-                    continue
-                if exc.code in (402, 429):
-                    raise RuntimeError("Dịch vụ ảnh miễn phí đã giới hạn lượt gọi hoặc hết hạn mức tạm thời. " + detail) from exc
-                raise RuntimeError(f"Dịch vụ ảnh trả lỗi HTTP {exc.code}: {detail}") from exc
-            except urllib.error.URLError as exc:
-                raise RuntimeError(f"Không kết nối được dịch vụ tạo ảnh: {exc.reason}") from exc
-        if not image_bytes or not content_type.startswith("image/"):
-            raise RuntimeError("Dịch vụ tạo ảnh không trả về dữ liệu hình ảnh hợp lệ.")
-        target.write_bytes(image_bytes)
-        return
+                with urllib.request.urlopen(request, timeout=180) as response:
+                    target.write_bytes(response.read())
+            except Exception as exc:
+                raise RuntimeError(f"Không tải được ảnh AI: {exc}") from exc
+            return
+        raise RuntimeError("Dịch vụ tạo ảnh không trả về b64_json hoặc url.")
 
     if not key:
-        raise RuntimeError("Dịch vụ ảnh tùy chỉnh cần API key. Chế độ miễn phí mặc định dùng https://image.pollinations.ai/prompt.")
-    payload = {"model": model, "prompt": prompt + ". Cinematic story illustration, 16:9 landscape, no text.", "size": "1536x1024", "n": 1}
+        raise RuntimeError(
+            "Dịch vụ tạo ảnh tùy chỉnh cần API key. Hãy kiểm tra cấu hình trong mục Cài đặt AI."
+        )
+
+    payload = {
+        "model": model,
+        "prompt": prompt + ". Cinematic story illustration, 16:9 landscape, no text.",
+        "size": "1536x1024",
+        "n": 1,
+    }
     result = http_json(api_url(base, "images/generations"), payload, key, timeout=240)
     try:
         item = result["data"][0]
@@ -364,7 +373,7 @@ def generate_image(settings: dict[str, Any], prompt: str, target: Path) -> None:
         return
     image_url = item.get("url")
     if image_url:
-        request = urllib.request.Request(str(image_url), headers={"User-Agent": "TramKeAudioStudio/0.4"})
+        request = urllib.request.Request(str(image_url), headers={"User-Agent": "TramKeAudioStudio/0.5.2"})
         try:
             with urllib.request.urlopen(request, timeout=180) as response:
                 target.write_bytes(response.read())
@@ -372,7 +381,6 @@ def generate_image(settings: dict[str, Any], prompt: str, target: Path) -> None:
             raise RuntimeError(f"Không tải được ảnh AI: {exc}") from exc
         return
     raise RuntimeError("Dịch vụ tạo ảnh không trả về b64_json hoặc url.")
-
 
 async def _edge_tts_save(text: str, voice: str, rate: str, path: Path) -> None:
     import edge_tts
