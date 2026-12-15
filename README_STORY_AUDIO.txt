@@ -1,4 +1,4 @@
-TRẠM KỂ STORY & AUDIO — PHIÊN BẢN 1.3.0
+TRẠM KỂ STORY & AUDIO — PHIÊN BẢN 1.3.2
 ========================================
 
 CÁCH DÙNG
@@ -21,12 +21,12 @@ AI VIẾT TRUYỆN — CHẠY TRÊN MÁY
 
 GIỌNG KỂ TIẾNG VIỆT
 -------------------
-- Dùng VieNeu-TTS v3 Turbo với nhiều giọng tiếng Việt dựng sẵn, phong cách đọc tự
-  nhiên hoặc kể chuyện; mặc định là giọng nam miền Bắc “Thanh Bình” (phong cách kể chuyện).
-- Có thể đổi giọng trong Cài đặt. Các preset kể chuyện khác gồm “Thái Sơn”, “Ngọc Linh”, “Thục Đoan”, “Mỹ Duyên”, “Quỳnh Anh”,
-  “Đức Trí” và “Kim Thanh”.
-- Đây là giọng preset của mô hình, không phải bản sao giọng của một người cụ thể.
-  Ứng dụng không có chức năng nhân bản giọng người thật.
+- Dùng VieNeu-TTS v3 Turbo với nhiều giọng tiếng Việt dựng sẵn.
+- Mặc định là “Ngọc Linh” — nữ miền Bắc, phong cách kể chuyện.
+- Có thể đổi giọng trong Cài đặt. Các lựa chọn nữ ưu tiên gồm “Quỳnh Anh”,
+  “Thục Đoan”, “Mỹ Duyên” và “Kim Thanh”; các giọng khác vẫn có trong danh sách.
+- Chất giọng sử dụng preset dựng sẵn của VieNeu, không sao chép hoặc nhân bản
+  giọng người thật.
 - Audio được tạo ở 48 kHz và chuyển thành một file MP3 hoàn chỉnh.
 
 MIỄN PHÍ THEO LƯỢT / CHẾ ĐỘ NGOẠI TUYẾN
@@ -36,19 +36,15 @@ MIỄN PHÍ THEO LƯỢT / CHẾ ĐỘ NGOẠI TUYẾN
 - Lần đầu cần Internet để cài Ollama và tải Qwen3 cùng dữ liệu VieNeu. Nên có
   nhiều GB dung lượng trống; model giọng kể VieNeu có dung lượng lớn hơn Piper.
 - Sau khi tải và khởi tạo thành công, có thể tắt Internet để viết truyện / xuất MP3.
-- Không kết hợp nhiều dịch vụ trực tuyến để né hạn mức miễn phí. Phiên bản này
-  dùng một bộ máy giọng kể cục bộ thống nhất.
-- Máy vẫn cần điện, dung lượng lưu trữ và RAM/CPU phù hợp. Tốc độ tạo audio phụ
-  thuộc cấu hình; máy tính phổ thông có thể cần thời gian để tổng hợp truyện dài.
+- Máy vẫn cần dung lượng lưu trữ và RAM/CPU phù hợp. Tốc độ tạo audio phụ thuộc
+  cấu hình; máy tính phổ thông có thể cần thời gian để tổng hợp truyện dài.
 
 THỜI LƯỢNG AUDIO
 ----------------
 - Mặc định 20 phút; có thêm lựa chọn 15 và 25 phút.
 - Ứng dụng ước lượng văn bản theo tốc độ đọc, tạo audio chương đầu để đo tốc độ
   phát âm thực tế rồi cân chỉnh các chương tiếp theo.
-- Với mốc 20 phút, ứng dụng khởi tạo kế hoạch khoảng 3.600 đơn vị tiếng Việt và
-  khoảng 7 chương. Thời lượng MP3 thực tế có thể chênh lệch do phát âm, dấu câu,
-  khoảng nghỉ và độ dài nội dung AI thực tế; không cam kết chính xác từng giây.
+- Thời lượng MP3 thực tế có thể chênh lệch do phát âm, dấu câu và khoảng nghỉ.
 
 FILE MP3 VÀ BẢN THẢO
 --------------------
@@ -56,18 +52,18 @@ FILE MP3 VÀ BẢN THẢO
 - Dự án và tiến độ tự lưu tại: %APPDATA%\TramKeStoryAudio\Projects\
 - Các model cục bộ lưu tại: %APPDATA%\TramKeStoryAudio\Models\VieNeu\
 - Mỗi chương được lưu riêng; nếu dừng giữa chừng, mở “Truyện đã lưu” để tiếp tục.
-- Các bản thảo cũ từ v1.1 / v1.2 vẫn được giữ. Các dự án cũ tiếp tục theo thời lượng
-  đã lưu; mặc định 20 phút áp dụng cho dự án mới.
-- Không xóa thư mục AppData nếu còn cần bản thảo hoặc model đã tải.
+- Các bản thảo cũ được giữ nguyên. Không xóa thư mục AppData nếu còn cần bản thảo
+  hoặc model đã tải.
 
 KHẮC PHỤC SỰ CỐ
 ----------------
+- Bản 1.3.2 xử lý lỗi thiếu luồng console trong bản Windows dạng cửa sổ khi
+  VieNeu/Hugging Face hiển thị thanh tiến trình lúc tải mô hình.
 - Nếu lần đầu cài đặt bị gián đoạn, kiểm tra Internet và dung lượng ổ đĩa rồi bấm
   “THỬ KẾT NỐI / CÀI AI LẠI”. Model đã tải hợp lệ được giữ lại trong cache.
 - Nếu máy hết RAM, hãy đóng các ứng dụng nặng hoặc chọn model Qwen3 nhỏ hơn trong
   Cài đặt trước khi thử tạo truyện.
 - Nếu Ollama chưa khởi động sau khi cài, khởi động lại Windows và mở Trạm Kể.
-- Không xóa thư mục %USERPROFILE%\.ollama hoặc thư mục Models nếu muốn giữ model.
 - Bản thảo được giữ nguyên ngay cả khi AI hoặc TTS gặp lỗi.
 
 LƯU Ý VỀ GIẤY PHÉP VÀ NỘI DUNG
