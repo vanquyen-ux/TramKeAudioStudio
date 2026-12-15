@@ -1,55 +1,73 @@
-TRẠM KỂ AUDIO STUDIO PORTABLE - PHIÊN BẢN 0.5.2
+TRẠM KỂ AUDIO STUDIO PORTABLE - PHIÊN BẢN 0.6
 ================================================
 
-CÀI ĐẶT VÀ MỞ ỨNG DỤNG
-----------------------
-1. Giải nén toàn bộ ZIP vào một thư mục mới trên máy tính.
-2. Mở TramKeAudioStudio.exe.
-3. Nhập chủ đề câu chuyện, chọn chế độ viết và thời lượng, sau đó nhấn TẠO VIDEO MỚI.
-4. Video hoàn chỉnh được xuất dưới dạng MP4 1920x1080 trong thư mục Output đã chọn.
+MỤC TIÊU: MIỄN PHÍ, KHÔNG CẦN API KEY
+--------------------------------------
+- Viết truyện bằng mô hình Qwen3-4B chạy ngay trên máy tính thông qua llama.cpp.
+- Không gửi nội dung truyện tới dịch vụ AI đám mây.
+- Không cần đăng ký tài khoản AI, không cần API key và không có phí API.
+- Hình minh họa được tìm từ Wikimedia Commons, chỉ dùng kết quả có giấy phép Public Domain hoặc CC0.
+- Khi không tìm thấy ảnh phù hợp, ứng dụng tự tạo tranh phong cảnh đơn giản trên máy; đây là đồ họa tự tạo, không phải ảnh AI.
+- Giọng đọc Edge TTS không cần API key nhưng vẫn cần Internet.
 
-LƯU BẢN NHÁP VÀ TIẾP TỤC KHI BỊ GIÁN ĐOẠN
------------------------------------------
-- Khi đang tạo video, dự án dở dang được tự động lưu tại:
+YÊU CẦU VÀ LẦN CHẠY ĐẦU
+-----------------------
+- Windows 10/11 64-bit.
+- Cần khoảng 3,2 GB dung lượng trống ở ổ chứa thư mục AppData để tải mô hình AI lần đầu.
+- Mô hình Qwen3-4B Q4_K_M có kích thước khoảng 2,5 GB. Ứng dụng tự tải khi bạn nhấn TẠO VIDEO lần đầu.
+- Bộ Portable có sẵn llama.cpp CPU runtime; bạn không cần cài Python, Ollama, CUDA hay phần mềm AI khác.
+- Mô hình được lưu ở:
+  %APPDATA%\TramKeAudioStudio\models\Qwen3-4B-Q4_K_M.gguf
+- Lần tải đầu cần Internet. Nếu tải bị gián đoạn, phần đã tải được giữ lại để lần sau tiếp tục.
+- Mô hình chạy bằng CPU để tương thích nhiều máy; tốc độ viết phụ thuộc CPU và có thể chậm hơn AI trực tuyến.
+
+CÁCH DÙNG
+---------
+1. Giải nén toàn bộ ZIP vào một thư mục mới.
+2. Mở TramKeAudioStudio.exe.
+3. Nhập chủ đề, chọn chế độ viết và thời lượng, rồi nhấn TẠO VIDEO MỚI.
+4. Lần đầu, ứng dụng tải mô hình Qwen3 khoảng 2,5 GB và khởi động AI cục bộ.
+5. Sau khi mô hình đã tải, các lần sau không cần tải lại.
+6. Video MP4 1920x1080 được lưu trong thư mục Output.
+
+ẢNH MINH HỌA VÀ GIẤY PHÉP
+-------------------------
+- Ứng dụng tìm ảnh trên Wikimedia Commons bằng API công khai, không cần API key.
+- Chỉ chọn ảnh có nhãn Public Domain hoặc CC0 để giảm yêu cầu ghi công bắt buộc.
+- Nếu không tìm thấy kết quả phù hợp hoặc mất Internet, ứng dụng tạo tranh phong cảnh hình học đơn giản trên máy.
+- Vì dùng nguồn ảnh miễn phí, ảnh minh họa không phải ảnh AI tạo theo từng prompt và có thể không khớp hoàn toàn nội dung truyện.
+- Wikimedia Commons là kho nội dung do cộng đồng đóng góp; luôn tôn trọng các giới hạn quyền riêng tư, quyền hình ảnh và điều kiện riêng của từng tệp.
+
+LƯU BẢN NHÁP VÀ TIẾP TỤC
+------------------------
+- Dự án dở dang được lưu tại:
   %APPDATA%\TramKeAudioStudio\Projects\<Tên_chuyện>_<thời_gian>\
 - File project.json lưu chủ đề, dàn ý và nội dung truyện từng phân cảnh.
-- Ảnh, giọng đọc và video của từng phân cảnh được lưu cùng dự án. Phần nào đã làm xong sẽ được dùng lại khi tiếp tục.
-- Nếu dịch vụ AI hết lượt, mất Internet hoặc ứng dụng gặp lỗi:
-  1. Đóng thông báo lỗi. Dự án dở dang vẫn được giữ trên máy.
-  2. Mở lại TramKeAudioStudio.exe.
-  3. Nhấn Mở dự án đã lưu.
-  4. Chọn file project.json trong thư mục dự án cần tiếp tục.
-  5. Nhấn TIẾP TỤC DỰ ÁN.
-- Nếu máy bị tắt đột ngột, các bước đã được ghi vào project.json và tài nguyên đã lưu vẫn còn. Phần việc đang xử lý dở tại đúng thời điểm bị ngắt có thể cần tạo lại.
-- Khi video MP4 hoàn thành thành công, ứng dụng tự dọn thư mục dự án tạm để chỉ giữ video cuối cùng trong thư mục Output.
-- Không tự xóa thư mục dự án trong AppData khi bạn vẫn muốn tiếp tục làm video.
+- Ảnh, âm thanh và video từng phân cảnh được lưu để có thể tiếp tục mà không phải làm lại phần đã hoàn tất.
+- Nếu ứng dụng gặp lỗi hoặc đóng giữa chừng:
+  1. Mở lại TramKeAudioStudio.exe.
+  2. Chọn Mở dự án đã lưu.
+  3. Chọn project.json.
+  4. Nhấn TIẾP TỤC DỰ ÁN.
+- Không xóa thư mục dự án trong AppData khi vẫn muốn tiếp tục.
+- Khi video MP4 xuất thành công, dữ liệu trung gian của dự án được dọn; mô hình AI đã tải vẫn được giữ lại cho lần sử dụng sau.
 
-CẤU HÌNH API AI
------------------------------
-Ứng dụng sử dụng API Pollinations mới:
-- Viết truyện: https://gen.pollinations.ai/v1 (mô hình mặc định: openai/gpt-5.4-nano).
-- Tạo ảnh: https://gen.pollinations.ai/v1 (mô hình mặc định: black-forest-labs/flux.1-schnell).
-- Cả hai chức năng đều yêu cầu secret API key hợp lệ. Có thể nhập key ở ô Viết truyện để dùng chung cho tạo ảnh; ô Image API key chỉ cần nếu muốn dùng key riêng.
-- Các endpoint Classic ẩn danh cũ được tự động thay thế khi ứng dụng mở settings cũ.
-- Giọng đọc: edge-tts, giọng nữ vi-VN-HoaiMyNeural, cần Internet.
+GIỌNG ĐỌC VÀ INTERNET
+---------------------
+- Giọng mặc định: vi-VN-HoaiMyNeural.
+- Edge TTS không cần API key nhưng cần kết nối Internet.
+- AI viết truyện chạy cục bộ; Commons và Edge TTS cần Internet.
 
-LƯU Ý VỀ GIỚI HẠN DỊCH VỤ MIỄN PHÍ
----------------------------------
-- API mới yêu cầu secret key; các yêu cầu tạo nội dung có thể dùng số dư hoặc hạn mức của tài khoản và có thể phát sinh chi phí.
-- Không thể cam kết có chế độ tạo mới miễn phí/không cần key. Kiểm tra giá, quyền truy cập và giới hạn trước khi sử dụng.
-- Chỉ nhập key do người lớn quản lý/cho phép; không chia sẻ file settings.json hay key.
-- Không nhập thông tin cá nhân, riêng tư hoặc nhạy cảm vào prompt.
-
-GIỚI HẠN PHIÊN BẢN 0.5.2
+GIỚI HẠN PHIÊN BẢN 0.6
 ----------------------
-- AI tạo ảnh tĩnh theo từng phân cảnh, sau đó ứng dụng tạo hiệu ứng pan/zoom; chưa tạo clip video AI chuyển động độc lập.
+- Qwen3-4B là mô hình cục bộ cỡ nhỏ; chất lượng sáng tác và tốc độ có thể khác AI trực tuyến lớn.
+- Ảnh từ Commons là ảnh tư liệu Public Domain/CC0, không phải ảnh AI; tranh dự phòng là đồ họa cục bộ.
 - Chưa có nhạc nền tự động, thumbnail AI hoặc upload YouTube.
-- Phụ đề được ước lượng thời gian theo độ dài văn bản, không phải phụ đề căn chỉnh chính xác từng từ.
-- Thời lượng 30-45 phút là mục tiêu; thời lượng thực tế phụ thuộc lượng nội dung AI tạo và tốc độ giọng đọc.
-- Tác vụ AI chính xử lý trực tuyến; GPU RTX 2050 không bắt buộc.
+- Phụ đề được ước lượng thời gian theo độ dài văn bản.
+- Thời lượng 30-45 phút là mục tiêu; thời lượng thực tế phụ thuộc lượng văn bản và tốc độ đọc.
 
 BẢO MẬT
 -------
-- Cài đặt và API key tùy chỉnh (nếu bạn tự thêm) được lưu trong:
-  %APPDATA%\TramKeAudioStudio\settings.json
-- Không chia sẻ settings.json, API key hoặc đưa chúng lên GitHub.
+- Phiên bản 0.6 không dùng hoặc lưu API key.
+- Máy chủ llama.cpp chỉ lắng nghe trên 127.0.0.1 của chính máy tính.
+- Không chia sẻ file settings.json hoặc thư mục AppData nếu chứa nội dung truyện riêng tư.
