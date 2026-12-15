@@ -23,7 +23,7 @@ import tkinter as tk
 from tkinter import filedialog, messagebox, ttk
 
 APP_NAME = "Trạm Kể Audio Studio"
-APP_VERSION = "0.5.0"
+APP_VERSION = "0.5.1"
 
 
 def app_data_dir() -> Path:
@@ -41,8 +41,8 @@ def app_root() -> Path:
 
 def load_settings() -> dict[str, Any]:
     defaults = {
-        # Anonymous, rate-limited Pollinations Classic endpoints: no API key required.
-        # These are best-effort community endpoints, not guaranteed production services.
+        # Legacy Pollinations endpoints are kept for backward compatibility.
+        # Availability and free quotas are controlled by the service.
         "text_api_base": "https://text.pollinations.ai/openai",
         "text_model": "openai",
         "text_api_key": "",
@@ -61,8 +61,26 @@ def load_settings() -> dict[str, Any]:
                 defaults.update(saved)
     except Exception:
         pass
+    # Older settings may contain a deprecated ":classic" suffix, which is not
+    # part of the current Pollinations model IDs. Normalize and persist it.
+    original_model = str(defaults.get("text_model", "")).strip()
+    normalized_model = normalize_text_model_name(original_model)
+    if normalized_model != original_model:
+        defaults["text_model"] = normalized_model
+        try:
+            save_settings(defaults)
+        except Exception:
+            pass
     Path(defaults["output_dir"]).mkdir(parents=True, exist_ok=True)
     return defaults
+
+
+def normalize_text_model_name(model: str) -> str:
+    """Remove obsolete routing suffixes while preserving the selected model ID."""
+    value = str(model or "").strip()
+    if value.lower().endswith(":classic"):
+        value = value[:-len(":classic")].rstrip()
+    return value
 
 
 def save_settings(settings: dict[str, Any]) -> None:
@@ -149,22 +167,68 @@ def http_json(url: str, payload: dict[str, Any], api_key: str, timeout: int = 18
 
 def chat_completion(settings: dict[str, Any], messages: list[dict[str, str]], max_tokens: int = 3500) -> str:
     base = str(settings.get("text_api_base", "")).strip()
-    model = str(settings.get("text_model", "")).strip()
+    saved_model = str(settings.get("text_model", "")).strip()
+    model = normalize_text_model_name(saved_model)
     key = str(settings.get("text_api_key", "")).strip()
     if not base or not model:
         raise RuntimeError("Bạn cần cấu hình địa chỉ API và tên mô hình viết truyện trong mục Cài đặt AI.")
-    is_classic_free = base.rstrip("/").lower() == "https://text.pollinations.ai/openai"
-    if not key and not is_classic_free:
-        raise RuntimeError("Dịch vụ viết truyện này cần API key. Với chế độ miễn phí mặc định, hãy dùng https://text.pollinations.ai/openai.")
-    payload = {"model": model, "messages": messages, "temperature": 0.8, "max_tokens": max_tokens}
+
+    is_classic_endpoint = base.rstrip("/").lower() == "https://text.pollinations.ai/openai"
+    if not key and not is_classic_endpoint:
+        raise RuntimeError(
+            "Dịch vụ viết truyện này cần API key. Hãy kiểm tra cấu hình API trong mục Cài đặt AI."
+        )
+
     endpoint = base if base.rstrip("/").lower().endswith("/openai") else api_url(base, "chat/completions")
-    result = http_json(endpoint, payload, key)
+    models_to_try = [model]
+    # The old Classic endpoint previously accepted the short "openai" alias.
+    # If a newer canonical ID is rejected there, retry once using that legacy alias.
+    if is_classic_endpoint and model.lower() != "openai":
+        models_to_try.append("openai")
+
+    result: dict[str, Any] | None = None
+    last_error: Exception | None = None
+    for candidate in models_to_try:
+        payload = {
+            "model": candidate,
+            "messages": messages,
+            "temperature": 0.8,
+            "max_tokens": max_tokens,
+        }
+        try:
+            result = http_json(endpoint, payload, key)
+            break
+        except RuntimeError as exc:
+            last_error = exc
+            message = str(exc).lower()
+            invalid_model = (
+                "invalid model" in message
+                or "invalid model or alias" in message
+                or "unknown model" in message
+                or "model or alias" in message
+            )
+            if is_classic_endpoint and candidate != "openai" and invalid_model:
+                continue
+            if "http 400" in message and invalid_model:
+                raise RuntimeError(
+                    f"Tên mô hình '{candidate}' không được máy chủ AI chấp nhận. "
+                    "Ứng dụng đã thử cơ chế tương thích nhưng vẫn không thành công. "
+                    "Bạn có thể đổi mô hình trong Cài đặt AI; bản nháp hiện tại vẫn được giữ."
+                ) from exc
+            raise
+    if result is None:
+        raise RuntimeError(
+            "Máy chủ Pollinations Classic không chấp nhận tên mô hình đã lưu "
+            f"('{model}') hoặc alias dự phòng 'openai'. "
+            "Bản nháp vẫn được lưu. Hãy kiểm tra lại dịch vụ hoặc cấu hình mô hình trong Cài đặt AI."
+        ) from last_error
+
     try:
         content = result["choices"][0]["message"]["content"]
     except Exception as exc:
         raise RuntimeError("Phản hồi AI không có nội dung choices[0].message.content.") from exc
     if isinstance(content, list):
-        content = "\n".join(str(x.get("text", "")) for x in content if isinstance(x, dict))
+        content = "\\n".join(str(x.get("text", "")) for x in content if isinstance(x, dict))
     content = str(content).strip()
     if not content:
         raise RuntimeError("AI trả về nội dung rỗng.")
@@ -434,8 +498,8 @@ class SettingsDialog(tk.Toplevel):
         canvas.pack(side="left", fill="both", expand=True)
         scrollbar.pack(side="right", fill="y")
 
-        ttk.Label(inner, text="Chế độ miễn phí mặc định (không cần API key)", font=("Segoe UI", 12, "bold")).pack(anchor="w", pady=(0, 8))
-        ttk.Label(inner, text="Viết truyện: https://text.pollinations.ai/openai  |  Mô hình: openai", wraplength=640).pack(anchor="w")
+        ttk.Label(inner, text="Cấu hình Pollinations Classic (không nhập API key nếu dùng endpoint cũ)", font=("Segoe UI", 12, "bold")).pack(anchor="w", pady=(0, 8))
+        ttk.Label(inner, text="Viết truyện: https://text.pollinations.ai/openai  |  Mô hình dự phòng: openai", wraplength=640).pack(anchor="w")
         ttk.Label(inner, text="Tạo ảnh: https://image.pollinations.ai/prompt  |  Mô hình: flux", wraplength=640).pack(anchor="w", pady=(2, 10))
         ttk.Label(inner, text="Bạn có thể thay bằng API khác tương thích, nhưng các dịch vụ thay thế có thể yêu cầu tài khoản, API key hoặc trả phí.", wraplength=640, foreground="#8a5a00").pack(anchor="w", pady=(0, 10))
         ttk.Separator(inner).pack(fill="x", pady=10)
@@ -456,7 +520,7 @@ class SettingsDialog(tk.Toplevel):
         self.vars["voice"] = tk.StringVar(value=settings.get("voice", "vi-VN-HoaiMyNeural"))
         ttk.Combobox(voice_frame, textvariable=self.vars["voice"], state="readonly", values=["vi-VN-HoaiMyNeural", "vi-VN-NamMinhNeural"], width=28).pack(side="right")
         self._field(inner, "Tốc độ đọc (ví dụ -5%, +0%, +5%)", "speech_rate")
-        note = ("Lưu ý: chế độ Pollinations Classic là miễn phí, không cần đăng ký hay API key nhưng bị giới hạn lượt gọi, không cam kết hoạt động liên tục và có thể thay đổi. "
+        note = ("Lưu ý: endpoint Pollinations Classic cũ có thể thay đổi model/giới hạn truy cập; ứng dụng tự bỏ hậu tố :classic và thử alias openai khi model đã lưu không hợp lệ. "
                 "Các API key tùy chỉnh được lưu trong AppData của Windows; không chia sẻ file settings.json.")
         ttk.Label(inner, text=note, wraplength=640, foreground="#8a5a00").pack(anchor="w", pady=12)
         buttons = ttk.Frame(body)
@@ -510,7 +574,7 @@ class MainWindow(tk.Tk):
         header = ttk.Frame(outer)
         header.pack(fill="x")
         ttk.Label(header, text="🎧  TRẠM KỂ AUDIO STUDIO", style="Title.TLabel").pack(anchor="w")
-        ttk.Label(header, text="AI Storytelling & Video Creator  •  Portable 0.5 – Lưu dự án và tiếp tục", style="Sub.TLabel").pack(anchor="w", pady=(3, 0))
+        ttk.Label(header, text="AI Storytelling & Video Creator  •  Portable 0.5.1 – Sửa tương thích mô hình AI và lưu dự án", style="Sub.TLabel").pack(anchor="w", pady=(3, 0))
         ttk.Button(header, text="⚙ Cài đặt AI", command=self.open_settings).pack(anchor="e", pady=(0, 8))
 
         form = ttk.LabelFrame(outer, text="1. Nội dung câu chuyện", padding=14)
