@@ -411,8 +411,8 @@ Chủ đề: {topic}
 Ý tưởng/cốt truyện bổ sung: {idea or '(không có)'}
 Hãy lập dàn ý gồm đúng {count} phân cảnh/chương có mạch truyện logic, nhân vật nhất quán, có mở đầu, phát triển, cao trào và kết thúc.
 Chỉ trả về JSON hợp lệ, không dùng markdown, theo cấu trúc:
-{{"scenes":[{{"title":"...","summary":"Tóm tắt diễn biến 2-3 câu","image_prompt":"Mô tả ảnh minh họa điện ảnh, không chữ, phù hợp bối cảnh Việt Nam nếu phù hợp"}}]}}
-Mỗi trường là chuỗi tiếng Việt. Không tạo nội dung vi phạm pháp luật hoặc cổ súy hành vi nguy hiểm."""
+{{"scenes":[{{"title":"...","summary":"Tóm tắt diễn biến 2-3 câu","image_prompt":"A short English search phrase for a relevant landscape, place, building, object or environment photo; avoid identifiable people"}}]}}
+"title" và "summary" viết bằng tiếng Việt. "image_prompt" là cụm từ tìm ảnh ngắn bằng tiếng Anh, không phải prompt tạo ảnh AI. Không tạo nội dung cổ súy hành vi nguy hiểm."""
     result = extract_json(chat_completion(settings, [{"role": "user", "content": prompt}], 2200))
     scenes = result.get("scenes")
     if not isinstance(scenes, list) or len(scenes) < count:
@@ -450,78 +450,154 @@ Chỉ trả về nội dung truyện."""
     return chat_completion(settings, [{"role": "user", "content": prompt}], 3800)
 
 
-def generate_image(settings: dict[str, Any], prompt: str, target: Path) -> None:
-    base = str(settings.get("image_api_base") or "").strip().rstrip("/")
-    model = str(settings.get("image_model", "black-forest-labs/flux.1-schnell")).strip()
-    key = str(settings.get("image_api_key") or settings.get("text_api_key") or "").strip()
-    if not base or not model:
-        raise RuntimeError("Bạn cần cấu hình địa chỉ API và tên mô hình tạo ảnh trong mục Cài đặt AI.")
+def is_free_image_license(license_name: str) -> bool:
+    value = str(license_name or "").strip().lower()
+    return "public domain" in value or "cc0" in value or value == "pd"
 
-    if base.lower() == "https://gen.pollinations.ai/v1":
-        if not key:
-            raise RuntimeError(
-                "Pollinations hiện yêu cầu API key để tạo ảnh mới. "
-                "Hãy nhập khóa API hợp lệ trong Cài đặt AI. "
-                "Lượt tạo ảnh có thể sử dụng số dư/hạn mức tài khoản."
-            )
-        payload = {
-            "model": model,
-            "prompt": prompt + ". Cinematic story illustration, wide 16:9 landscape composition, no text.",
-            "width": 1280,
-            "height": 720,
-            "n": 1,
-            "response_format": "b64_json",
-        }
-        result = http_json(api_url(base, "images/generations"), payload, key, timeout=240)
-        try:
-            item = result["data"][0]
-        except Exception as exc:
-            raise RuntimeError("Dịch vụ tạo ảnh không trả về data[0].") from exc
-        if item.get("b64_json"):
-            target.write_bytes(base64.b64decode(item["b64_json"]))
-            return
-        image_url = item.get("url")
-        if image_url:
-            request = urllib.request.Request(
-                str(image_url), headers={"User-Agent": "TramKeAudioStudio/0.5.2"}
-            )
-            try:
-                with urllib.request.urlopen(request, timeout=180) as response:
-                    target.write_bytes(response.read())
-            except Exception as exc:
-                raise RuntimeError(f"Không tải được ảnh AI: {exc}") from exc
-            return
-        raise RuntimeError("Dịch vụ tạo ảnh không trả về b64_json hoặc url.")
 
-    if not key:
-        raise RuntimeError(
-            "Dịch vụ tạo ảnh tùy chỉnh cần API key. Hãy kiểm tra cấu hình trong mục Cài đặt AI."
-        )
-
-    payload = {
-        "model": model,
-        "prompt": prompt + ". Cinematic story illustration, 16:9 landscape, no text.",
-        "size": "1536x1024",
-        "n": 1,
+def commons_search_download(prompt: str, target: Path) -> dict[str, str] | None:
+    """Find a public-domain or CC0 bitmap on Wikimedia Commons without an API key."""
+    query = re.sub(r"[^A-Za-z0-9À-ỹ\s-]", " ", str(prompt or ""))
+    query = re.sub(r"\s+", " ", query).strip()[:180]
+    if not query:
+        return None
+    parameters = {
+        "action": "query",
+        "generator": "search",
+        "gsrsearch": query,
+        "gsrnamespace": "6",
+        "gsrlimit": "20",
+        "prop": "imageinfo",
+        "iiprop": "url|extmetadata",
+        "iiurlwidth": "1400",
+        "format": "json",
+        "formatversion": "2",
     }
-    result = http_json(api_url(base, "images/generations"), payload, key, timeout=240)
+    api = "https://commons.wikimedia.org/w/api.php?" + urllib.parse.urlencode(parameters)
+    request = urllib.request.Request(
+        api,
+        headers={
+            "User-Agent": "TramKeAudioStudio/0.6.0 (Wikimedia Commons public-domain image lookup)",
+            "Accept": "application/json",
+        },
+    )
     try:
-        item = result["data"][0]
-    except Exception as exc:
-        raise RuntimeError("Dịch vụ tạo ảnh không trả về data[0].") from exc
-    if item.get("b64_json"):
-        target.write_bytes(base64.b64decode(item["b64_json"]))
-        return
-    image_url = item.get("url")
-    if image_url:
-        request = urllib.request.Request(str(image_url), headers={"User-Agent": "TramKeAudioStudio/0.5.2"})
+        with urllib.request.urlopen(request, timeout=30) as response:
+            data = json.loads(response.read().decode("utf-8"))
+    except Exception:
+        return None
+
+    pages = data.get("query", {}).get("pages", [])
+    if isinstance(pages, dict):
+        pages = list(pages.values())
+    for page in pages:
+        info_list = page.get("imageinfo") or []
+        if not info_list:
+            continue
+        info = info_list[0]
+        mime = str(info.get("thumbmime") or info.get("mime") or "").lower()
+        if not mime.startswith("image/") or "svg" in mime or "gif" in mime:
+            continue
+        metadata = info.get("extmetadata") or {}
+        license_name = str((metadata.get("LicenseShortName") or {}).get("value", ""))
+        if not is_free_image_license(license_name):
+            continue
+        image_url = info.get("thumburl") or info.get("url")
+        if not image_url:
+            continue
         try:
-            with urllib.request.urlopen(request, timeout=180) as response:
-                target.write_bytes(response.read())
-        except Exception as exc:
-            raise RuntimeError(f"Không tải được ảnh AI: {exc}") from exc
-        return
-    raise RuntimeError("Dịch vụ tạo ảnh không trả về b64_json hoặc url.")
+            image_request = urllib.request.Request(
+                image_url,
+                headers={"User-Agent": "TramKeAudioStudio/0.6.0", "Accept": "image/*"},
+            )
+            with urllib.request.urlopen(image_request, timeout=45) as image_response:
+                raw = image_response.read(20 * 1024 * 1024 + 1)
+            if not raw or len(raw) > 20 * 1024 * 1024:
+                continue
+            from PIL import Image, ImageOps
+            with Image.open(io.BytesIO(raw)) as source:
+                picture = ImageOps.fit(
+                    source.convert("RGB"),
+                    (1280, 720),
+                    method=Image.Resampling.LANCZOS,
+                )
+                picture.save(target, format="PNG", optimize=True)
+            return {
+                "source": "Wikimedia Commons",
+                "title": str(page.get("title", "")),
+                "license": license_name,
+                "url": str(info.get("descriptionurl") or ""),
+                "author": str((metadata.get("Artist") or {}).get("value", "")),
+            }
+        except Exception:
+            continue
+    return None
+
+
+def make_procedural_illustration(prompt: str, target: Path) -> dict[str, str]:
+    """Create an original scenic illustration if Commons has no suitable PD/CC0 result."""
+    from PIL import Image, ImageDraw
+    digest = hashlib.sha256(str(prompt).encode("utf-8", errors="ignore")).digest()
+    palettes = [
+        ((24, 42, 74), (236, 164, 107), (27, 45, 64), (53, 93, 91)),
+        ((20, 53, 75), (157, 205, 207), (33, 73, 82), (89, 133, 112)),
+        ((36, 38, 65), (216, 175, 132), (41, 49, 72), (98, 79, 91)),
+        ((54, 72, 82), (214, 207, 164), (43, 64, 68), (106, 122, 92)),
+    ]
+    top, horizon, far_color, near_color = palettes[digest[0] % len(palettes)]
+    width, height = 1280, 720
+    image = Image.new("RGB", (width, height))
+    draw = ImageDraw.Draw(image)
+    for y in range(height):
+        t = y / max(1, height - 1)
+        color = tuple(int(top[i] * (1 - t) + horizon[i] * t) for i in range(3))
+        draw.line((0, y, width, y), fill=color)
+    sun_x = 880 + (digest[1] % 220)
+    sun_y = 180 + (digest[2] % 150)
+    sun_r = 50 + (digest[3] % 35)
+    draw.ellipse((sun_x - sun_r, sun_y - sun_r, sun_x + sun_r, sun_y + sun_r), fill=(238, 214, 167))
+    draw.polygon(
+        [(0, 470), (180, 290 + digest[4] % 90), (390, 470), (620, 260 + digest[5] % 110),
+         (880, 470), (1080, 310 + digest[6] % 80), (1280, 470), (1280, 720), (0, 720)],
+        fill=far_color,
+    )
+    draw.polygon(
+        [(0, 550), (210, 430), (420, 565), (650, 410), (920, 570), (1120, 440), (1280, 560),
+         (1280, 720), (0, 720)],
+        fill=near_color,
+    )
+    house_x = 120 + digest[7] % 780
+    house_y = 500 + digest[8] % 70
+    house_w = 110 + digest[9] % 55
+    house_h = 80 + digest[10] % 35
+    draw.rectangle((house_x, house_y, house_x + house_w, house_y + house_h), fill=(33, 40, 47))
+    draw.polygon(
+        [(house_x - 18, house_y + 8), (house_x + house_w // 2, house_y - 55),
+         (house_x + house_w + 18, house_y + 8)],
+        fill=(38, 42, 49),
+    )
+    for wx in (house_x + 22, house_x + house_w - 40):
+        draw.rectangle((wx, house_y + 24, wx + 18, house_y + 48), fill=(238, 202, 142))
+    target.parent.mkdir(parents=True, exist_ok=True)
+    image.save(target, format="PNG", optimize=True)
+    return {
+        "source": "Original procedural illustration",
+        "title": "Tranh phong cảnh do Trạm Kể Audio Studio tạo",
+        "license": "Original artwork generated locally by the app",
+        "url": "",
+        "author": "Trạm Kể Audio Studio",
+    }
+
+
+def generate_image(settings: dict[str, Any], prompt: str, target: Path) -> dict[str, str]:
+    target.parent.mkdir(parents=True, exist_ok=True)
+    result = commons_search_download(prompt, target)
+    if result:
+        return result
+    return make_procedural_illustration(prompt, target)
+
+
+
 
 async def _edge_tts_save(text: str, voice: str, rate: str, path: Path) -> None:
     import edge_tts
@@ -644,68 +720,65 @@ class JobOptions:
 class SettingsDialog(tk.Toplevel):
     def __init__(self, parent: "MainWindow", settings: dict[str, Any]):
         super().__init__(parent)
-        self.title("Cài đặt AI và giọng đọc")
-        self.geometry("720x650")
-        self.minsize(650, 580)
+        self.title("Cài đặt Trạm Kể Audio Studio")
+        self.geometry("650x500")
+        self.minsize(600, 450)
         self.transient(parent)
         self.grab_set()
         self.settings = settings
         self.vars: dict[str, tk.StringVar] = {}
 
-        body = ttk.Frame(self, padding=16)
+        body = ttk.Frame(self, padding=18)
         body.pack(fill="both", expand=True)
-        canvas = tk.Canvas(body, highlightthickness=0)
-        scrollbar = ttk.Scrollbar(body, orient="vertical", command=canvas.yview)
-        inner = ttk.Frame(canvas)
-        inner.bind("<Configure>", lambda _e: canvas.configure(scrollregion=canvas.bbox("all")))
-        canvas.create_window((0, 0), window=inner, anchor="nw")
-        canvas.configure(yscrollcommand=scrollbar.set)
-        canvas.pack(side="left", fill="both", expand=True)
-        scrollbar.pack(side="right", fill="y")
-
-        ttk.Label(inner, text="Cấu hình Pollinations API (cần khóa API hợp lệ)", font=("Segoe UI", 12, "bold")).pack(anchor="w", pady=(0, 8))
-        ttk.Label(inner, text="Viết truyện: https://gen.pollinations.ai/v1  |  Mô hình: openai/gpt-5.4-nano", wraplength=640).pack(anchor="w")
-        ttk.Label(inner, text="Tạo ảnh: https://gen.pollinations.ai/v1  |  Mô hình: black-forest-labs/flux.1-schnell", wraplength=640).pack(anchor="w", pady=(2, 10))
-        ttk.Label(inner, text="API tạo nội dung hiện yêu cầu secret API key. Việc gọi AI có thể dùng số dư/hạn mức tài khoản và có thể phát sinh chi phí. Chỉ nhập key do người lớn quản lý/cho phép.", wraplength=640, foreground="#8a5a00").pack(anchor="w", pady=(0, 10))
-        ttk.Separator(inner).pack(fill="x", pady=10)
-        ttk.Label(inner, text="Thông tin kết nối", font=("Segoe UI", 12, "bold")).pack(anchor="w", pady=(0, 8))
-        self._field(inner, "Địa chỉ API viết truyện", "text_api_base")
-        self._field(inner, "Tên mô hình viết truyện", "text_model")
-        self._field(inner, "Secret API key (có thể dùng chung cho viết truyện và tạo ảnh)", "text_api_key", show="•")
-        ttk.Separator(inner).pack(fill="x", pady=14)
-        ttk.Label(inner, text="Cài đặt tạo hình ảnh", font=("Segoe UI", 12, "bold")).pack(anchor="w", pady=(0, 8))
-        self._field(inner, "Image API Base", "image_api_base")
-        self._field(inner, "Tên mô hình tạo ảnh", "image_model")
-        self._field(inner, "Image API key riêng (không bắt buộc nếu đã nhập key ở trên)", "image_api_key", show="•")
-        ttk.Separator(inner).pack(fill="x", pady=14)
-        ttk.Label(inner, text="Giọng đọc", font=("Segoe UI", 12, "bold")).pack(anchor="w", pady=(0, 8))
-        voice_frame = ttk.Frame(inner)
+        ttk.Label(body, text="AI viết truyện chạy trực tiếp trên máy", font=("Segoe UI", 13, "bold")).pack(anchor="w")
+        ttk.Label(
+            body,
+            text=(
+                "Mô hình Qwen3-4B (GGUF Q4_K_M, khoảng 2,5 GB) được tải tự động trong lần tạo video đầu tiên. "
+                "Sau khi tải xong, AI viết truyện chạy cục bộ bằng CPU, không gửi nội dung truyện lên dịch vụ AI và không cần API key."
+            ),
+            wraplength=600,
+        ).pack(anchor="w", pady=(6, 12))
+        ttk.Label(body, text="Ảnh minh họa không cần khóa API", font=("Segoe UI", 12, "bold")).pack(anchor="w")
+        ttk.Label(
+            body,
+            text=(
+                "Ứng dụng ưu tiên ảnh Public Domain/CC0 từ Wikimedia Commons. Nếu không tìm thấy ảnh phù hợp, "
+                "ứng dụng tự tạo tranh phong cảnh đơn giản ngay trên máy. Không gọi dịch vụ tạo ảnh AI trực tuyến."
+            ),
+            wraplength=600,
+        ).pack(anchor="w", pady=(6, 12))
+        ttk.Label(body, text="Giọng đọc", font=("Segoe UI", 12, "bold")).pack(anchor="w", pady=(4, 4))
+        voice_frame = ttk.Frame(body)
         voice_frame.pack(fill="x", pady=4)
         ttk.Label(voice_frame, text="Giọng đọc tiếng Việt").pack(side="left")
         self.vars["voice"] = tk.StringVar(value=settings.get("voice", "vi-VN-HoaiMyNeural"))
-        ttk.Combobox(voice_frame, textvariable=self.vars["voice"], state="readonly", values=["vi-VN-HoaiMyNeural", "vi-VN-NamMinhNeural"], width=28).pack(side="right")
-        self._field(inner, "Tốc độ đọc (ví dụ -5%, +0%, +5%)", "speech_rate")
-        note = (
-            "Pollinations hiện yêu cầu secret key cho cả viết truyện và tạo ảnh. "
-            "Có thể nhập key ở ô Viết truyện để dùng chung cho cả hai; ô Image API key chỉ cần "
-            "nếu muốn dùng một key riêng. Yêu cầu có thể sử dụng số dư/hạn mức tài khoản. "
-            "Nhờ người lớn kiểm tra quyền truy cập và ngân sách trước khi sử dụng. "
-            "Key được lưu trong AppData của Windows; không chia sẻ file settings.json."
-        )
-        ttk.Label(inner, text=note, wraplength=640, foreground="#8a5a00").pack(anchor="w", pady=12)
+        ttk.Combobox(
+            voice_frame,
+            textvariable=self.vars["voice"],
+            state="readonly",
+            values=["vi-VN-HoaiMyNeural", "vi-VN-NamMinhNeural"],
+            width=28,
+        ).pack(side="right")
+        frame = ttk.Frame(body)
+        frame.pack(fill="x", pady=4)
+        ttk.Label(frame, text="Tốc độ đọc (ví dụ -5%, +0%, +5%)").pack(anchor="w")
+        self.vars["speech_rate"] = tk.StringVar(value=str(settings.get("speech_rate", "-5%")))
+        ttk.Entry(frame, textvariable=self.vars["speech_rate"]).pack(fill="x", pady=(3, 0))
+        ttk.Label(
+            body,
+            text=(
+                "Yêu cầu máy tính: khoảng 3,2 GB dung lượng trống ở ổ chứa AppData để tải mô hình lần đầu; "
+                "RAM 20 GB phù hợp với bản 4B lượng tử hóa nhưng tốc độ phụ thuộc CPU. Internet cần cho lần tải mô hình, "
+                "tìm ảnh Commons và giọng đọc Edge TTS. Không có API key hoặc phí API."
+            ),
+            wraplength=600,
+            foreground="#6b5b35",
+        ).pack(anchor="w", pady=(14, 8))
         buttons = ttk.Frame(body)
         buttons.pack(fill="x", pady=(10, 0))
-        ttk.Button(buttons, text="Hủy", command=self.destroy).pack(side="right", padx=(8, 0))
-        ttk.Button(buttons, text="Lưu cài đặt", command=self.save).pack(side="right")
-
-    def _field(self, parent: ttk.Frame, label: str, key: str, show: str | None = None) -> None:
-        frame = ttk.Frame(parent)
-        frame.pack(fill="x", pady=4)
-        ttk.Label(frame, text=label).pack(anchor="w")
-        var = tk.StringVar(value=str(self.settings.get(key, "")))
-        self.vars[key] = var
-        entry = ttk.Entry(frame, textvariable=var, show=show or "")
-        entry.pack(fill="x", pady=(3, 0))
+        ttk.Button(buttons, text="Đóng", command=self.destroy).pack(side="right")
+        ttk.Button(buttons, text="Lưu cài đặt", command=self.save).pack(side="right", padx=(0, 8))
 
     def save(self) -> None:
         for key, value in self.vars.items():
@@ -727,7 +800,20 @@ class MainWindow(tk.Tk):
         self.running = False
         self.current_project: Path | None = None
         self._build_ui()
+        self.protocol("WM_DELETE_WINDOW", self.on_close)
         self.after(150, self._poll_events)
+
+    def on_close(self) -> None:
+        if self.running:
+            close_now = messagebox.askyesno(
+                "Đang tạo video",
+                "Ứng dụng đang làm việc. Dự án đã được lưu theo từng bước. Bạn có muốn đóng ứng dụng không?",
+                parent=self,
+            )
+            if not close_now:
+                return
+        stop_local_llm_server()
+        self.destroy()
 
     def _build_ui(self) -> None:
         style = ttk.Style(self)
@@ -744,7 +830,7 @@ class MainWindow(tk.Tk):
         header = ttk.Frame(outer)
         header.pack(fill="x")
         ttk.Label(header, text="🎧  TRẠM KỂ AUDIO STUDIO", style="Title.TLabel").pack(anchor="w")
-        ttk.Label(header, text="AI Storytelling & Video Creator  •  Portable 0.5.2 – Chuyển API AI mới và lưu dự án", style="Sub.TLabel").pack(anchor="w", pady=(3, 0))
+        ttk.Label(header, text="AI Storytelling & Video Creator  •  Portable 0.6 – AI cục bộ, không cần API key", style="Sub.TLabel").pack(anchor="w", pady=(3, 0))
         ttk.Button(header, text="⚙ Cài đặt AI", command=self.open_settings).pack(anchor="e", pady=(0, 8))
 
         form = ttk.LabelFrame(outer, text="1. Nội dung câu chuyện", padding=14)
@@ -793,7 +879,7 @@ class MainWindow(tk.Tk):
         status_frame.pack(fill="both", expand=True, pady=(8, 0))
         self.status = tk.Text(status_frame, height=9, state="disabled", wrap="word", font=("Consolas", 9))
         self.status.pack(fill="both", expand=True)
-        ttk.Label(outer, text="Mặc định dùng AI văn bản và hình ảnh miễn phí có giới hạn (không cần API key); TTS cần Internet. Chưa tích hợp tự đăng YouTube hoặc nhạc nền tự động.", style="Sub.TLabel", wraplength=860).pack(anchor="w", pady=(10, 0))
+        ttk.Label(outer, text="Viết truyện bằng AI cục bộ; ảnh Public Domain/CC0 hoặc tranh tự tạo; không cần API key. Internet cần cho tải mô hình lần đầu, tìm ảnh và Edge TTS. Chưa có nhạc nền tự động hoặc upload YouTube.", style="Sub.TLabel", wraplength=860).pack(anchor="w", pady=(10, 0))
 
     def log(self, message: str) -> None:
         self.status.configure(state="normal")
@@ -983,6 +1069,28 @@ class MainWindow(tk.Tk):
             save_project_manifest(project_dir, project)
 
             scenes = project.get("scenes", [])
+            needs_text = not scenes or any(not str(scene.get("text", "")).strip() for scene in scenes)
+            if needs_text:
+                model_path = local_model_path()
+                if not model_path.exists():
+                    self.post("progress", (1, "Lần đầu sử dụng: đang tải mô hình AI Qwen3 khoảng 2,5 GB..."))
+                    last_percent = [-1]
+                    def report_download(percent: int, downloaded: int, total: int) -> None:
+                        if percent != last_percent[0]:
+                            last_percent[0] = percent
+                            self.post(
+                                "progress",
+                                (min(5, 1 + percent * 4 // 100), f"Đang tải mô hình AI cục bộ: {percent}%"),
+                            )
+                    model_path = download_local_model(report_download)
+                else:
+                    self.post("progress", (5, "Đã có mô hình AI cục bộ trên máy."))
+                self.post("progress", (6, "Đang khởi động AI cục bộ bằng CPU..."))
+                ensure_local_llm_server(
+                    model_path,
+                    lambda message: self.post("log", str(message)),
+                )
+                self.post("progress", (7, "AI cục bộ đã sẵn sàng. Không cần API key."))
             if not scenes:
                 self.post("progress", (2, "[1/5] Đang lập dàn ý câu chuyện..."))
                 outline = make_outline(self.settings, opts.topic, opts.idea, opts.minutes, opts.mode)
@@ -1039,12 +1147,14 @@ class MainWindow(tk.Tk):
                 self.post("log", f"Kiểm tra phân cảnh {idx}/{total_scenes}: {scene['title']}")
                 if not file_is_ready(image_path, 5_000):
                     self.post("log", f"Đang tạo ảnh phân cảnh {idx}/{total_scenes}...")
-                    generate_image(
-                        self.settings, scene["image_prompt"] + ". Scene: " + scene["summary"], image_path
+                    image_source = generate_image(
+                        self.settings, scene["image_prompt"] + ". " + scene["summary"], image_path
                     )
+                    scene["image_source"] = image_source
+                    save_project_manifest(project_dir, project)
                     if not file_is_ready(image_path, 5_000):
                         raise RuntimeError(f"Ảnh phân cảnh {idx} chưa được lưu hợp lệ. Dự án đã được giữ lại.")
-                    self.post("log", f"Đã lưu ảnh phân cảnh {idx}/{total_scenes}.")
+                    self.post("log", f"Đã lưu ảnh phân cảnh {idx}/{total_scenes} ({image_source.get('source', 'minh họa cục bộ')}).")
 
                 if not file_is_ready(audio_path, 5_000):
                     self.post("log", f"Đang tạo giọng đọc phân cảnh {idx}/{total_scenes}...")
