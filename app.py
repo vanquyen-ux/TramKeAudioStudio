@@ -114,7 +114,12 @@ def download_local_model(progress_callback: Any = None) -> Path:
             with target.open("rb") as stream:
                 header = stream.read(4)
             if target.stat().st_size > 2_000_000_000 and header == b"GGUF":
-                return target
+                digest = hashlib.sha256()
+                with target.open("rb") as model_stream:
+                    for chunk in iter(lambda: model_stream.read(8 * 1024 * 1024), b""):
+                        digest.update(chunk)
+                if digest.hexdigest().lower() == LOCAL_MODEL_SHA256:
+                    return target
         except OSError:
             pass
         target.unlink(missing_ok=True)
@@ -1018,7 +1023,7 @@ class MainWindow(tk.Tk):
                     self.percent.configure(text="100%")
                     self.project_status.set("Đã hoàn thành. Chỉ giữ lại video MP4 trong thư mục đầu ra.")
                     self.log(f"HOÀN THÀNH: {payload}")
-                    messagebox.showinfo("Đã tạo video", f"Video đã được xuất thành công:\n{payload}\n\nDự án và các phân cảnh đã lưu tại:\n{self.current_project}", parent=self)
+                    messagebox.showinfo("Đã tạo video", f"Video đã được xuất thành công:\n{payload}\n\nChỉ giữ lại file MP4 cuối cùng trong thư mục đầu ra.", parent=self)
                 elif kind == "error":
                     self.running = False
                     self.start_button.configure(state="normal", text="▶  TIẾP TỤC DỰ ÁN" if self.current_project else "▶  TẠO VIDEO MỚI")
@@ -1148,7 +1153,7 @@ class MainWindow(tk.Tk):
                 if not file_is_ready(image_path, 5_000):
                     self.post("log", f"Đang tạo ảnh phân cảnh {idx}/{total_scenes}...")
                     image_source = generate_image(
-                        self.settings, scene["image_prompt"] + ". " + scene["summary"], image_path
+                        self.settings, scene["image_prompt"], image_path
                     )
                     scene["image_source"] = image_source
                     save_project_manifest(project_dir, project)
