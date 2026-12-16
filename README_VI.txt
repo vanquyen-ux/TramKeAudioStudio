@@ -15,6 +15,7 @@ YÊU CẦU VÀ LẦN CHẠY ĐẦU
 - Windows 10/11 64-bit.
 - Cần khoảng 3,2 GB dung lượng trống ở ổ chứa thư mục AppData để tải mô hình AI lần đầu.
 - Mô hình Qwen3-4B Q4_K_M có kích thước 2.497.280.256 byte (khoảng 2,5 GB). Ứng dụng tự tải khi bạn nhấn TẠO VIDEO lần đầu và kiểm tra mã SHA-256 với tệp chính thức trước khi sử dụng.
+- Mô hình giọng đọc Piper nữ tiếng Việt tải riêng lần đầu, dung lượng khoảng 63 MB; file được kiểm tra kích thước và MD5 trước khi nạp.
 - Mô hình giọng đọc nữ Piper VAI-S1000 tải riêng lần đầu, dung lượng khoảng 63 MB; file được kiểm tra kích thước và MD5 trước khi nạp.
 - Bộ Portable có sẵn llama.cpp CPU runtime; bạn không cần cài Python, Ollama, CUDA hay phần mềm AI khác.
 - Mô hình được lưu ở:
@@ -55,13 +56,15 @@ LƯU BẢN NHÁP VÀ TIẾP TỤC
 
 GIỌNG ĐỌC VÀ INTERNET
 ---------------------
-- Giọng mặc định: vi-VN-HoaiMyNeural.
-- Edge TTS không cần API key nhưng cần kết nối Internet; giọng đọc không chạy hoàn toàn offline.
-- AI viết truyện chạy cục bộ; Commons và Edge TTS cần Internet.
+- Giọng mặc định: Piper VAI-S1000 (vi_VN-vais1000-medium), giọng nữ tiếng Việt.
+- Mô hình giọng đọc tải một lần khoảng 63 MB; sau khi tải xong tổng hợp giọng hoàn toàn ngoại tuyến.
+- Không còn dùng Edge TTS nên lỗi WebSocket close code 1006 không ảnh hưởng đến bước đọc truyện.
+- AI viết truyện và giọng đọc chạy cục bộ; Commons cần Internet để tìm ảnh.
 
 GIỚI HẠN PHIÊN BẢN 0.6.1
 ----------------------
 - Qwen3-4B là mô hình cục bộ cỡ nhỏ; chất lượng sáng tác và tốc độ có thể khác AI trực tuyến lớn.
+- Piper VAI-S1000 là giọng neural ngoại tuyến cỡ medium; âm sắc có thể khác giọng Edge TTS cũ.
 - Piper VAI-S1000 là giọng neural ngoại tuyến cỡ medium, âm sắc có thể khác giọng Edge TTS cũ.
 - Ảnh từ Commons là ảnh tư liệu Public Domain/CC0, không phải ảnh AI; tranh dự phòng là đồ họa cục bộ.
 - Chưa có nhạc nền tự động, thumbnail AI hoặc upload YouTube.
