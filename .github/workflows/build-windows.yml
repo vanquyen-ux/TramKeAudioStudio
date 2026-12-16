@@ -55,7 +55,8 @@ jobs:
         run: |
           python -m PyInstaller --noconfirm --clean --windowed --onedir `
             --name TramKeAudioStudio `
-            --collect-all edge_tts `
+            --collect-all piper_tts `
+            --collect-all onnxruntime `
             --collect-all imageio_ffmpeg `
             --collect-all mutagen `
             --collect-all PIL `
