@@ -33,6 +33,7 @@ jobs:
           python fix_windowed_startup.py
           python -c "import base64,gzip,pathlib; p=pathlib.Path('fix_free_local_ai.py.gz.b64'); pathlib.Path('fix_free_local_ai.py').write_bytes(gzip.decompress(base64.b64decode(p.read_bytes())))"
           python fix_free_local_ai.py
+          python fix_ffmpeg_resolver.py
 
       - name: Install dependencies
         shell: pwsh
@@ -42,7 +43,7 @@ jobs:
 
       - name: Check syntax
         shell: pwsh
-        run: python -m py_compile story_audio_app.py apply_voice_patch.py fix_windowed_startup.py fix_free_local_ai.py
+        run: python -m py_compile story_audio_app.py apply_voice_patch.py fix_windowed_startup.py fix_free_local_ai.py fix_ffmpeg_resolver.py
 
       - name: Run regression tests
         shell: pwsh
@@ -77,6 +78,7 @@ jobs:
           Copy-Item apply_voice_patch.py dist/TramKeStoryAudio/SOURCE_CODE/apply_voice_patch.py
           Copy-Item fix_windowed_startup.py dist/TramKeStoryAudio/SOURCE_CODE/fix_windowed_startup.py
           Copy-Item fix_free_local_ai.py dist/TramKeStoryAudio/SOURCE_CODE/fix_free_local_ai.py
+          Copy-Item fix_ffmpeg_resolver.py dist/TramKeStoryAudio/SOURCE_CODE/fix_ffmpeg_resolver.py
           if (-not (Test-Path dist/TramKeStoryAudio/TramKeStoryAudio.exe)) { throw 'EXE was not produced.' }
           Compress-Archive -Path dist/TramKeStoryAudio/* -DestinationPath dist/TramKeStoryAudio_Portable.zip -Force
 
