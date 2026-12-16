@@ -46,7 +46,7 @@ def test_settings_remove_old_api_key_fields(tmp_path, monkeypatch):
 def test_default_settings_are_keyless(tmp_path, monkeypatch):
     monkeypatch.setattr(app, "app_data_dir", lambda: tmp_path)
     settings = app.load_settings()
-    assert settings["voice"] == "vi-VN-HoaiMyNeural"
+    assert settings["voice"] == app.PIPER_VOICE_KEY
     assert "text_api_key" not in settings
     assert "image_api_key" not in settings
 
