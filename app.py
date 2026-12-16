@@ -45,6 +45,7 @@ def app_root() -> Path:
 
 
 PIPER_VOICE_KEY = "vi_VN-vais1000-medium"
+PIPER_ENGINE_ID = "piper_vi_VN_vais1000_medium_v1"
 PIPER_VOICE_BASE_URL = (
     "https://huggingface.co/rhasspy/piper-voices/resolve/main/"
     "vi/vi_VN/vais1000/medium/"
@@ -106,12 +107,14 @@ def load_settings() -> dict[str, Any]:
             defaults.pop(old_key, None)
             changed = True
     defaults["output_dir"] = str(defaults.get("output_dir") or Path.home() / "Videos" / "TramKeAudioStudio")
-        current_voice = str(defaults.get("voice") or "")
-    if current_voice in ("vi_VN-vais1000-medium", "vi-VN-NamMinhNeural", ""):
+    current_voice = str(defaults.get("voice") or "")
+    if current_voice in ("vi-VN-HoaiMyNeural", "vi-VN-NamMinhNeural", PIPER_VOICE_KEY, ""):
+        defaults["voice"] = PIPER_VOICE_KEY
+        if current_voice != PIPER_VOICE_KEY:
+            changed = True
+    else:
         defaults["voice"] = PIPER_VOICE_KEY
         changed = True
-    else:
-        defaults["voice"] = current_voice
     defaults["speech_rate"] = str(defaults.get("speech_rate") or "-5%")
     if changed:
         try:
@@ -720,7 +723,7 @@ def piper_length_scale(rate: str) -> float:
 
 
 def make_speech(text: str, voice: str, rate: str, path: Path) -> None:
-    """Create Vietnamese speech offline with Piper; Piper TTS ngoại tuyến is not called."""
+    """Create Vietnamese speech offline with the local Piper neural voice."""
     global _PIPER_VOICE_INSTANCE
     if not str(text).strip():
         raise RuntimeError("Không có nội dung để tạo giọng đọc.")
@@ -981,7 +984,7 @@ class MainWindow(tk.Tk):
         header = ttk.Frame(outer)
         header.pack(fill="x")
         ttk.Label(header, text="🎧  TRẠM KỂ AUDIO STUDIO", style="Title.TLabel").pack(anchor="w")
-        ttk.Label(header, text="AI Storytelling & Video Creator  •  Portable 0.6 – AI cục bộ, không cần API key", style="Sub.TLabel").pack(anchor="w", pady=(3, 0))
+        ttk.Label(header, text="AI Storytelling & Video Creator  •  Portable 0.6.1 – giọng đọc Piper ngoại tuyến", style="Sub.TLabel").pack(anchor="w", pady=(3, 0))
         ttk.Button(header, text="⚙ Cài đặt AI", command=self.open_settings).pack(anchor="e", pady=(0, 8))
 
         form = ttk.LabelFrame(outer, text="1. Nội dung câu chuyện", padding=14)
@@ -1307,6 +1310,12 @@ class MainWindow(tk.Tk):
                         raise RuntimeError(f"Ảnh phân cảnh {idx} chưa được lưu hợp lệ. Dự án đã được giữ lại.")
                     self.post("log", f"Đã lưu ảnh phân cảnh {idx}/{total_scenes} ({image_source.get('source', 'minh họa cục bộ')}).")
 
+                # Invalidate narration/video from the older online Edge TTS engine so
+                # a resumed project does not mix two different narrator voices.
+                if scene.get("speech_engine") != PIPER_ENGINE_ID:
+                    audio_path.unlink(missing_ok=True)
+                    video_path.unlink(missing_ok=True)
+
                 if not file_is_ready(audio_path, 5_000):
                     if not (piper_voice_dir() / PIPER_VOICE_MODEL).exists():
                         self.post("log", "Lần đầu dùng giọng đọc ngoại tuyến: đang tải mô hình Piper tiếng Việt khoảng 63 MB...")
@@ -1314,7 +1323,9 @@ class MainWindow(tk.Tk):
                     make_speech(scene_text, voice, rate, audio_path)
                     if not file_is_ready(audio_path, 5_000):
                         raise RuntimeError(f"Âm thanh phân cảnh {idx} chưa được lưu hợp lệ. Dự án đã được giữ lại.")
-                    self.post("log", f"Đã lưu giọng đọc phân cảnh {idx}/{total_scenes}.")
+                    scene["speech_engine"] = PIPER_ENGINE_ID
+                    save_project_manifest(project_dir, project)
+                    self.post("log", f"Đã lưu giọng đọc Piper ngoại tuyến phân cảnh {idx}/{total_scenes}.")
 
                 duration = audio_duration(audio_path)
                 if not file_is_ready(video_path, 20_000):
