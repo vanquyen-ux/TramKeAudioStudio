@@ -40,6 +40,10 @@ jobs:
            }
            exit $LASTEXITCODE
 
+      - name: Smoke-test offline Vietnamese narration
+        shell: pwsh
+        run: python tests/smoke_piper_voice.py
+
       - name: Download llama.cpp CPU runtime
         shell: pwsh
         run: |
