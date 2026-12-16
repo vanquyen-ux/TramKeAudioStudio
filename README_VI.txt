@@ -1,4 +1,4 @@
-TRẠM KỂ AUDIO STUDIO PORTABLE - PHIÊN BẢN 0.6
+TRẠM KỂ AUDIO STUDIO PORTABLE - PHIÊN BẢN 0.6.1
 ================================================
 
 MỤC TIÊU: MIỄN PHÍ, KHÔNG CẦN API KEY
@@ -8,13 +8,14 @@ MỤC TIÊU: MIỄN PHÍ, KHÔNG CẦN API KEY
 - Không cần đăng ký tài khoản AI, không cần API key và không có phí API.
 - Hình minh họa được tìm từ Wikimedia Commons, chỉ dùng kết quả có giấy phép Public Domain hoặc CC0.
 - Khi không tìm thấy ảnh phù hợp, ứng dụng tự tạo tranh phong cảnh đơn giản trên máy; đây là đồ họa tự tạo, không phải ảnh AI.
-- Giọng đọc Edge TTS không cần API key nhưng vẫn cần Internet và phụ thuộc khả năng cung cấp của dịch vụ trực tuyến.
+- Giọng đọc: Piper VAI-S1000 tiếng Việt, giọng nữ, mô hình medium khoảng 63 MB; tải một lần rồi tổng hợp hoàn toàn ngoại tuyến, không cần API key.
 
 YÊU CẦU VÀ LẦN CHẠY ĐẦU
 -----------------------
 - Windows 10/11 64-bit.
 - Cần khoảng 3,2 GB dung lượng trống ở ổ chứa thư mục AppData để tải mô hình AI lần đầu.
 - Mô hình Qwen3-4B Q4_K_M có kích thước 2.497.280.256 byte (khoảng 2,5 GB). Ứng dụng tự tải khi bạn nhấn TẠO VIDEO lần đầu và kiểm tra mã SHA-256 với tệp chính thức trước khi sử dụng.
+- Mô hình giọng đọc nữ Piper VAI-S1000 tải riêng lần đầu, dung lượng khoảng 63 MB; file được kiểm tra kích thước và MD5 trước khi nạp.
 - Bộ Portable có sẵn llama.cpp CPU runtime; bạn không cần cài Python, Ollama, CUDA hay phần mềm AI khác.
 - Mô hình được lưu ở:
   %APPDATA%\TramKeAudioStudio\models\Qwen3-4B-Q4_K_M.gguf
@@ -58,9 +59,10 @@ GIỌNG ĐỌC VÀ INTERNET
 - Edge TTS không cần API key nhưng cần kết nối Internet; giọng đọc không chạy hoàn toàn offline.
 - AI viết truyện chạy cục bộ; Commons và Edge TTS cần Internet.
 
-GIỚI HẠN PHIÊN BẢN 0.6
+GIỚI HẠN PHIÊN BẢN 0.6.1
 ----------------------
 - Qwen3-4B là mô hình cục bộ cỡ nhỏ; chất lượng sáng tác và tốc độ có thể khác AI trực tuyến lớn.
+- Piper VAI-S1000 là giọng neural ngoại tuyến cỡ medium, âm sắc có thể khác giọng Edge TTS cũ.
 - Ảnh từ Commons là ảnh tư liệu Public Domain/CC0, không phải ảnh AI; tranh dự phòng là đồ họa cục bộ.
 - Chưa có nhạc nền tự động, thumbnail AI hoặc upload YouTube.
 - Phụ đề được ước lượng thời gian theo độ dài văn bản.
