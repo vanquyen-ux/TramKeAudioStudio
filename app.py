@@ -13,6 +13,7 @@ import socket
 import subprocess
 import sys
 import tempfile
+import wave
 import threading
 import time
 import urllib.error
@@ -26,7 +27,7 @@ import tkinter as tk
 from tkinter import filedialog, messagebox, ttk
 
 APP_NAME = "Trạm Kể Audio Studio"
-APP_VERSION = "0.6.0"
+APP_VERSION = "0.6.1"
 
 
 def app_data_dir() -> Path:
@@ -41,6 +42,27 @@ def app_root() -> Path:
         return Path(sys.executable).resolve().parent
     return Path(__file__).resolve().parent
 
+
+
+PIPER_VOICE_KEY = "vi_VN-vais1000-medium"
+PIPER_VOICE_BASE_URL = (
+    "https://huggingface.co/rhasspy/piper-voices/resolve/main/"
+    "vi/vi_VN/vais1000/medium/"
+)
+PIPER_VOICE_MODEL = "vi_VN-vais1000-medium.onnx"
+PIPER_VOICE_CONFIG = "vi_VN-vais1000-medium.onnx.json"
+PIPER_VOICE_FILES = {
+    PIPER_VOICE_MODEL: {
+        "size": 63_201_294,
+        "md5": "5e42428c4f6131f75557cf156c9c1526",
+    },
+    PIPER_VOICE_CONFIG: {
+        "size": 6_979,
+        "md5": "5fd6b9a5116abc0ceeccef1140a222b5",
+    },
+}
+_PIPER_VOICE_INSTANCE: Any = None
+_PIPER_VOICE_LOCK = threading.Lock()
 
 LOCAL_MODEL_REPO = "Qwen/Qwen3-4B-GGUF"
 LOCAL_MODEL_FILENAME = "Qwen3-4B-Q4_K_M.gguf"
@@ -63,7 +85,7 @@ def local_model_path() -> Path:
 def load_settings() -> dict[str, Any]:
     defaults: dict[str, Any] = {
         "output_dir": str(Path.home() / "Videos" / "TramKeAudioStudio"),
-        "voice": "vi-VN-HoaiMyNeural",
+        "voice": PIPER_VOICE_KEY,
         "speech_rate": "-5%",
     }
     path = app_data_dir() / "settings.json"
@@ -84,7 +106,12 @@ def load_settings() -> dict[str, Any]:
             defaults.pop(old_key, None)
             changed = True
     defaults["output_dir"] = str(defaults.get("output_dir") or Path.home() / "Videos" / "TramKeAudioStudio")
-    defaults["voice"] = str(defaults.get("voice") or "vi-VN-HoaiMyNeural")
+        current_voice = str(defaults.get("voice") or "")
+    if current_voice in ("vi_VN-vais1000-medium", "vi-VN-NamMinhNeural", ""):
+        defaults["voice"] = PIPER_VOICE_KEY
+        changed = True
+    else:
+        defaults["voice"] = current_voice
     defaults["speech_rate"] = str(defaults.get("speech_rate") or "-5%")
     if changed:
         try:
@@ -604,24 +631,143 @@ def generate_image(settings: dict[str, Any], prompt: str, target: Path) -> dict[
 
 
 
-async def _edge_tts_save(text: str, voice: str, rate: str, path: Path) -> None:
-    import edge_tts
-    communicate = edge_tts.Communicate(text=text, voice=voice, rate=rate)
-    await communicate.save(str(path))
+def piper_voice_dir() -> Path:
+    path = app_data_dir() / "voices" / PIPER_VOICE_KEY
+    path.mkdir(parents=True, exist_ok=True)
+    return path
+
+
+def _file_md5(path: Path) -> str:
+    digest = hashlib.md5()
+    with path.open("rb") as stream:
+        for chunk in iter(lambda: stream.read(4 * 1024 * 1024), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def _download_piper_voice_file(filename: str, metadata: dict[str, Any], target: Path) -> Path:
+    expected_size = int(metadata["size"])
+    expected_md5 = str(metadata["md5"]).lower()
+    if target.is_file() and target.stat().st_size == expected_size:
+        if _file_md5(target).lower() == expected_md5:
+            return target
+        target.unlink(missing_ok=True)
+
+    partial = target.with_suffix(target.suffix + ".part")
+    offset = partial.stat().st_size if partial.exists() else 0
+    headers = {
+        "User-Agent": "TramKeAudioStudio/0.6.1 (offline Piper voice setup)",
+        "Accept": "application/octet-stream",
+    }
+    if offset:
+        headers["Range"] = f"bytes={offset}-"
+    request = urllib.request.Request(PIPER_VOICE_BASE_URL + filename, headers=headers)
+    try:
+        with urllib.request.urlopen(request, timeout=90) as response:
+            status = getattr(response, "status", response.getcode())
+            mode = "ab" if offset and status == 206 else "wb"
+            with partial.open(mode) as stream:
+                while True:
+                    chunk = response.read(1024 * 1024)
+                    if not chunk:
+                        break
+                    stream.write(chunk)
+                stream.flush()
+                os.fsync(stream.fileno())
+    except Exception as exc:
+        raise RuntimeError(
+            f"Không tải được tệp giọng đọc ngoại tuyến {filename}. "
+            "Phần đã tải được giữ lại; hãy kiểm tra Internet rồi thử tiếp. "
+            f"Chi tiết: {exc}"
+        ) from exc
+
+    if not partial.exists() or partial.stat().st_size != expected_size:
+        raise RuntimeError(
+            f"Tệp giọng đọc {filename} chưa tải đủ dung lượng. "
+            "Ứng dụng giữ lại dữ liệu tải dở để có thể tiếp tục."
+        )
+    if _file_md5(partial).lower() != expected_md5:
+        partial.unlink(missing_ok=True)
+        raise RuntimeError(
+            f"Mã kiểm tra của tệp giọng đọc {filename} không khớp. "
+            "Ứng dụng đã xóa tệp hỏng; hãy thử tải lại."
+        )
+    partial.replace(target)
+    return target
+
+
+def ensure_piper_voice(progress_callback: Any = None) -> Path:
+    voice_dir = piper_voice_dir()
+    model_path = voice_dir / PIPER_VOICE_MODEL
+    config_path = voice_dir / PIPER_VOICE_CONFIG
+    for filename, target in (
+        (PIPER_VOICE_MODEL, model_path),
+        (PIPER_VOICE_CONFIG, config_path),
+    ):
+        metadata = PIPER_VOICE_FILES[filename]
+        if progress_callback:
+            progress_callback(f"Kiểm tra giọng đọc ngoại tuyến: {filename}")
+        _download_piper_voice_file(filename, metadata, target)
+    return model_path
+
+
+def piper_length_scale(rate: str) -> float:
+    """Translate a familiar percentage rate to Piper's length_scale."""
+    match = re.fullmatch(r"\s*([+-]?\d+(?:\.\d+)?)%\s*", str(rate or "0%"))
+    percent = float(match.group(1)) if match else 0.0
+    scale = 100.0 / max(50.0, min(150.0, 100.0 + percent))
+    return max(0.67, min(1.5, scale))
 
 
 def make_speech(text: str, voice: str, rate: str, path: Path) -> None:
+    """Create Vietnamese speech offline with Piper; Piper TTS ngoại tuyến is not called."""
+    global _PIPER_VOICE_INSTANCE
+    if not str(text).strip():
+        raise RuntimeError("Không có nội dung để tạo giọng đọc.")
     try:
-        asyncio.run(_edge_tts_save(text, voice, rate, path))
-    except RuntimeError as exc:
-        # In case an event loop is already present in the worker environment.
-        if "asyncio.run() cannot be called" not in str(exc):
-            raise
-        loop = asyncio.new_event_loop()
-        try:
-            loop.run_until_complete(_edge_tts_save(text, voice, rate, path))
-        finally:
-            loop.close()
+        from piper_tts import PiperVoice, SynthesisConfig
+    except Exception as exc:
+        raise RuntimeError(
+            "Thiếu thư viện Piper TTS trong bộ Portable. Hãy tải lại bản 0.6.1 đầy đủ."
+        ) from exc
+
+    with _PIPER_VOICE_LOCK:
+        if _PIPER_VOICE_INSTANCE is None:
+            model_path = ensure_piper_voice()
+            try:
+                _PIPER_VOICE_INSTANCE = PiperVoice.load(str(model_path))
+            except Exception as exc:
+                raise RuntimeError(f"Không nạp được mô hình giọng đọc Piper tiếng Việt: {exc}") from exc
+        piper_voice = _PIPER_VOICE_INSTANCE
+
+    path.parent.mkdir(parents=True, exist_ok=True)
+    temporary_wav = path.with_name(path.stem + ".piper_tmp.wav")
+    try:
+        config = SynthesisConfig(
+            length_scale=piper_length_scale(rate),
+            sentence_silence=0.28,
+        )
+        with wave.open(str(temporary_wav), "wb") as wav_file:
+            piper_voice.synthesize_wav(str(text), wav_file, syn_config=config)
+
+        # Keep the established per-scene MP3 format so projects from 0.6 remain resumable.
+        ffmpeg = ffmpeg_executable()
+        run_ffmpeg(
+            [
+                ffmpeg, "-y", "-hide_banner", "-loglevel", "error",
+                "-i", str(temporary_wav),
+                "-vn", "-codec:a", "libmp3lame", "-b:a", "128k",
+                str(path),
+            ],
+            f"Mã hóa giọng đọc {path.name}",
+        )
+        if not file_is_ready(path, 1_000):
+            raise RuntimeError("Piper không tạo được file giọng đọc MP3 hợp lệ.")
+    except Exception:
+        path.unlink(missing_ok=True)
+        raise
+    finally:
+        temporary_wav.unlink(missing_ok=True)
 
 
 def ffmpeg_executable() -> str:
@@ -757,12 +903,12 @@ class SettingsDialog(tk.Toplevel):
         voice_frame = ttk.Frame(body)
         voice_frame.pack(fill="x", pady=4)
         ttk.Label(voice_frame, text="Giọng đọc tiếng Việt").pack(side="left")
-        self.vars["voice"] = tk.StringVar(value=settings.get("voice", "vi-VN-HoaiMyNeural"))
+        self.vars["voice"] = tk.StringVar(value=settings.get("voice", PIPER_VOICE_KEY))
         ttk.Combobox(
             voice_frame,
             textvariable=self.vars["voice"],
             state="readonly",
-            values=["vi-VN-HoaiMyNeural", "vi-VN-NamMinhNeural"],
+            values=[PIPER_VOICE_KEY],
             width=28,
         ).pack(side="right")
         frame = ttk.Frame(body)
@@ -775,7 +921,7 @@ class SettingsDialog(tk.Toplevel):
             text=(
                 "Yêu cầu máy tính: khoảng 3,2 GB dung lượng trống ở ổ chứa AppData để tải mô hình lần đầu; "
                 "RAM 20 GB phù hợp với bản 4B lượng tử hóa nhưng tốc độ phụ thuộc CPU. Internet cần cho lần tải mô hình, "
-                "tìm ảnh Commons và giọng đọc Edge TTS. Không có API key hoặc phí API."
+                "tìm ảnh Commons. Giọng đọc Piper sau khi tải xong chạy hoàn toàn ngoại tuyến. Không có API key hoặc phí API."
             ),
             wraplength=600,
             foreground="#6b5b35",
@@ -884,7 +1030,7 @@ class MainWindow(tk.Tk):
         status_frame.pack(fill="both", expand=True, pady=(8, 0))
         self.status = tk.Text(status_frame, height=9, state="disabled", wrap="word", font=("Consolas", 9))
         self.status.pack(fill="both", expand=True)
-        ttk.Label(outer, text="Viết truyện bằng AI cục bộ; ảnh Public Domain/CC0 hoặc tranh tự tạo; không cần API key. Internet cần cho tải mô hình lần đầu, tìm ảnh và Edge TTS. Chưa có nhạc nền tự động hoặc upload YouTube.", style="Sub.TLabel", wraplength=860).pack(anchor="w", pady=(10, 0))
+        ttk.Label(outer, text="Viết truyện và giọng đọc bằng AI cục bộ; ảnh Public Domain/CC0 hoặc tranh tự tạo; không cần API key. Internet cần cho tải mô hình lần đầu và tìm ảnh. Chưa có nhạc nền tự động hoặc upload YouTube.", style="Sub.TLabel", wraplength=860).pack(anchor="w", pady=(10, 0))
 
     def log(self, message: str) -> None:
         self.status.configure(state="normal")
@@ -1135,7 +1281,7 @@ class MainWindow(tk.Tk):
             subtitle_lines: list[str] = []
             subtitle_index = 1
             total_duration = 0.0
-            voice = str(self.settings.get("voice", "vi-VN-HoaiMyNeural"))
+            voice = str(self.settings.get("voice", PIPER_VOICE_KEY))
             rate = str(self.settings.get("speech_rate", "-5%")) or "-5%"
             project["status"] = "rendering"
             save_project_manifest(project_dir, project)
@@ -1162,7 +1308,9 @@ class MainWindow(tk.Tk):
                     self.post("log", f"Đã lưu ảnh phân cảnh {idx}/{total_scenes} ({image_source.get('source', 'minh họa cục bộ')}).")
 
                 if not file_is_ready(audio_path, 5_000):
-                    self.post("log", f"Đang tạo giọng đọc phân cảnh {idx}/{total_scenes}...")
+                    if not (piper_voice_dir() / PIPER_VOICE_MODEL).exists():
+                        self.post("log", "Lần đầu dùng giọng đọc ngoại tuyến: đang tải mô hình Piper tiếng Việt khoảng 63 MB...")
+                    self.post("log", f"Đang tạo giọng đọc ngoại tuyến phân cảnh {idx}/{total_scenes}...")
                     make_speech(scene_text, voice, rate, audio_path)
                     if not file_is_ready(audio_path, 5_000):
                         raise RuntimeError(f"Âm thanh phân cảnh {idx} chưa được lưu hợp lệ. Dự án đã được giữ lại.")
