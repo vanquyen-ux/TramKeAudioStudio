@@ -108,3 +108,53 @@ def test_file_is_ready(tmp_path):
     large.write_bytes(b"x" * 2048)
     assert not app.file_is_ready(small, 1000)
     assert app.file_is_ready(large, 1000)
+
+
+
+def test_piper_length_scale_maps_rate_to_speed():
+    assert 1.04 < app.piper_length_scale("-5%") < 1.07
+    assert 0.94 < app.piper_length_scale("+5%") < 0.96
+    assert app.piper_length_scale("invalid") == 1.0
+
+
+def test_piper_voice_integrity_metadata_is_present():
+    model = app.PIPER_VOICE_FILES[app.PIPER_VOICE_MODEL]
+    config = app.PIPER_VOICE_FILES[app.PIPER_VOICE_CONFIG]
+    assert model["size"] == 63_201_294
+    assert len(model["md5"]) == 32
+    assert config["size"] == 6_979
+    assert len(config["md5"]) == 32
+
+
+def test_make_speech_uses_local_piper_and_writes_mp3(tmp_path, monkeypatch):
+    import sys
+    import types
+    class FakeVoice:
+        def synthesize_wav(self, text, wav_file, syn_config=None):
+            wav_file.setnchannels(1)
+            wav_file.setsampwidth(2)
+            wav_file.setframerate(22050)
+            wav_file.writeframes(b"\x00\x00" * 22050)
+    fake_module = types.ModuleType("piper_tts")
+    class FakePiperVoice:
+        @staticmethod
+        def load(model_path):
+            assert model_path.endswith(app.PIPER_VOICE_MODEL)
+            return FakeVoice()
+    class FakeSynthesisConfig:
+        def __init__(self, **kwargs):
+            self.kwargs = kwargs
+    fake_module.PiperVoice = FakePiperVoice
+    fake_module.SynthesisConfig = FakeSynthesisConfig
+    monkeypatch.setitem(sys.modules, "piper_tts", fake_module)
+    monkeypatch.setattr(app, "ensure_piper_voice", lambda: tmp_path / app.PIPER_VOICE_MODEL)
+    monkeypatch.setattr(app, "_PIPER_VOICE_INSTANCE", None)
+    monkeypatch.setattr(app, "ffmpeg_executable", lambda: "ffmpeg")
+    def fake_run_ffmpeg(args, description):
+        Path(args[-1]).write_bytes(b"ID3" + b"x" * 2000)
+    monkeypatch.setattr(app, "run_ffmpeg", fake_run_ffmpeg)
+    target = tmp_path / "scene.mp3"
+    app.make_speech("Xin chào.", app.PIPER_VOICE_KEY, "-5%", target)
+    assert target.exists()
+    assert target.stat().st_size > 1000
+    assert not (tmp_path / "scene.piper_tmp.wav").exists()
